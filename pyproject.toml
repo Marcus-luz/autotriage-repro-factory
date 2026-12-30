@@ -11,6 +11,12 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "fastmcp>=4.2.12",
+    "langchain-core>=1.9.8",
+    "langchain-google-genai>=4.6.1",
+    "langchain-groq>=1.2.1",
+    "langgraph>=1.3.6",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "python-dotenv>=1.2.5",
     "uvicorn>=0.32.0",
 ]
 
@@ -57,4 +63,5 @@ python_files = ["test_*.py"]
 addopts = "-ra -q"
 markers = [
     "e2e: end-to-end browser tests using pytest-playwright against target-app",
+    "live_llm: live smoke tests calling free-tier LLM APIs (Groq / Gemini Flash)",
 ]
