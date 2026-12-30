@@ -1,0 +1,58 @@
+# Segredos e variáveis locais
+.env
+.env.*
+!.env.example
+
+# Controle de versão
+.git/
+!.gitignore
+
+# Ambientes Python e caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Front-end
+node_modules/
+.next/
+out/
+
+# Bancos SQLite e artefatos temporários
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/*.db
+data/*.db-*
+data/*.sqlite*
+data/reports/*
+!data/reports/.gitkeep
+
+# Sandbox Playwright e artefatos descartáveis
+e2e/.scratch/*
+!e2e/.scratch/.gitkeep
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# IDEs, logs e temporários do SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

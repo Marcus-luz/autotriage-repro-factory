@@ -280,7 +280,10 @@ def test_publish_triage_report_is_safe_and_idempotent(
         )
 
 
-def test_playwright_mcp_command_uses_non_interactive_flags() -> None:
+def test_playwright_mcp_command_uses_non_interactive_flags(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PLAYWRIGHT_MCP_BIN", raising=False)
     spec = playwright_mcp.build_playwright_mcp_command(
         headless=True,
         isolated=True,
