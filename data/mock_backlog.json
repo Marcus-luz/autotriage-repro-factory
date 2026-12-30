@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "issues": [
+    {
+      "id": "ISSUE-001",
+      "title": "Cupom DESC10 pode ser aplicado repetidas vezes deixando o total negativo no checkout",
+      "description": "Ao inserir e aplicar o cupom de desconto DESC10 mais de uma vez na página de checkout, o desconto é subtraído cumulativamente sem validação, fazendo o valor total do pedido ficar negativo.",
+      "status": "open",
+      "severity": "high",
+      "target_route": "/checkout",
+      "component": "checkout",
+      "labels": ["bug", "checkout", "coupon", "confirmed"],
+      "created_at": "2026-01-10T10:00:00Z"
+    },
+    {
+      "id": "ISSUE-002",
+      "title": "Filtro de ordenação por preço perde a seleção ao recarregar a listagem de produtos",
+      "description": "Quando o usuário seleciona ordenação 'Menor preço' na vitrine de produtos e atualiza a página (F5), o parâmetro não é preservado na URL e a ordenação volta para o padrão.",
+      "status": "open",
+      "severity": "low",
+      "target_route": "/products",
+      "component": "catalog",
+      "labels": ["bug", "ui", "catalog"],
+      "created_at": "2026-01-12T14:30:00Z"
+    }
+  ]
+}

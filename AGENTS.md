@@ -16,9 +16,11 @@
 
 1. **Stack 100% Gratuita:**
    - **USE APENAS:** Groq API (free tier), Google AI Studio / Gemini Flash (free tier), Python 3.11+, LangGraph, Pydantic v2, `langchain-mcp-adapters`, FastMCP, `@playwright/mcp`, FastAPI, SQLite/PostgreSQL, Docker e React/Next.js.
+   - **Resiliência em Free Tiers:** Implemente fallback automático em erros HTTP 429/rate-limit entre provedores gratuitos (ex.: Groq → Gemini Flash).
    - **NUNCA** introduza OpenAI paga, Anthropic paga, Pinecone, LangSmith pago ou serviços pagos de cloud sem solicitação explícita.
 2. **Navegação sem Vision LLM:**
    - A navegação do `Repro Agent` **DEVE** usar *Accessibility Snapshots* do `@playwright/mcp`. Não envie screenshots em base64 para o LLM durante a exploração de tela.
+   - **Early Exit em Duplicatas:** Se o `Triage Agent` identificar duplicata contra o backlog (`data/mock_backlog.json` ou banco configurado) com `is_duplicate == True`, o fluxo **DEVE** encerrar imediatamente sem abrir o navegador.
 3. **Contratos Tipados Obrigatórios:**
    - Toda comunicação entre nós do LangGraph **DEVE** respeitar os modelos Pydantic definidos em `docs/PDD.md` (`TriageResult`, `ReproAttempt`, `QAVerdict`, `FactoryState`). Não use dicionários soltos sem validação.
 4. **Hard Limit Determinístico:**
