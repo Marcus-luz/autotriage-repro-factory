@@ -33,12 +33,14 @@ test-results/
 blob-report/
 playwright/.cache/
 
-# Bancos de dados locais (SQLite)
+# Bancos de dados locais (SQLite) e relatórios gerados
 *.db
 *.sqlite
 *.sqlite3
 data/*.db
 data/*.sqlite*
+data/reports/*
+!data/reports/.gitkeep
 
 # Sistema operacional e IDEs
 .DS_Store

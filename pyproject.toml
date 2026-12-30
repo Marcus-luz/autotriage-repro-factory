@@ -10,6 +10,7 @@ readme = "docs/PDD.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
+    "fastmcp>=4.2.12",
     "uvicorn>=0.32.0",
 ]
 
