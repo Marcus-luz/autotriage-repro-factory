@@ -8,17 +8,23 @@ version = "0.1.0"
 description = "Autonomous multi-agent bug triage and reproducible E2E verification factory (100% free tier)."
 readme = "docs/PDD.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+]
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.28.0",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.0",
     "pytest>=8.3.0",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.8.0",
 ]
 
@@ -48,3 +54,6 @@ indent-style = "space"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
+markers = [
+    "e2e: end-to-end browser tests using pytest-playwright against target-app",
+]

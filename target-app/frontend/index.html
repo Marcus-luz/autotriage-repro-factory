@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AutoTriage Store — Mini E-Commerce</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/config.js"></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/products" data-route="/products" class="brand">
+          AutoTriage Store
+        </a>
+        <nav aria-label="Navegação principal" class="main-nav">
+          <a href="/products" data-route="/products" class="nav-link">Catálogo</a>
+          <a href="/cart" data-route="/cart" class="nav-link" id="nav-cart-link">Carrinho</a>
+          <a href="/profile" data-route="/profile" class="nav-link">Perfil</a>
+          <a href="/checkout" data-route="/checkout" class="nav-link">Checkout</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="app-content" class="container main-content" tabindex="-1">
+      <p>Carregando aplicação...</p>
+    </main>
+
+    <div id="global-status" role="status" aria-live="polite" class="sr-only"></div>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>AutoTriage Store — Aplicação alvo de Mini E-Commerce (Fase 1).</p>
+      </div>
+    </footer>
+  </body>
+</html>
