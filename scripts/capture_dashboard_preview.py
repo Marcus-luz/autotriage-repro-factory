@@ -1,10 +1,11 @@
-"""Reproducible Playwright script to capture docs/assets/dashboard-preview.png (Phase 6).
+"""Reproducible Playwright script to capture SaaS UI previews in docs/assets/.
 
-Spins up the real FastAPI + Dashboard application on a free localhost port backed by an
-isolated temporary directory and deterministic simulated executions (zero LLM quota),
-renders an authentic Mini E-Commerce HTTP 500 failure screenshot as an evidence artifact,
-and captures a high-DPI full-page screenshot of the Dashboard in a CONFIRMED state with
-all three terminal verdicts visible in Recent History.
+Spins up the real FastAPI + compiled React SPA (frontend/dist/) on a free localhost port
+backed by an isolated temporary directory and deterministic simulated executions (zero
+LLM quota), renders an authentic Mini E-Commerce HTTP 500 failure screenshot as an
+evidence artifact, and captures high-DPI screenshots of:
+  1. docs/assets/landing-preview.png   (Landing Page SaaS em /)
+  2. docs/assets/dashboard-preview.png (Sala de Investigação em /app/runs/:id com evidências)
 
 Usage:
     uv run python scripts/capture_dashboard_preview.py
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -46,6 +48,7 @@ from orchestrator.state import (  # noqa: E402
 
 SERVER_HOST = "127.0.0.1"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "docs" / "assets" / "dashboard-preview.png"
+DEFAULT_LANDING_OUTPUT_PATH = REPO_ROOT / "docs" / "assets" / "landing-preview.png"
 TARGET_APP_CSS_PATH = REPO_ROOT / "target-app" / "frontend" / "styles.css"
 
 SAMPLE_BUG2_SPEC_CODE = """from __future__ import annotations
@@ -109,14 +112,14 @@ def _terminate_process(proc: subprocess.Popen[bytes] | None) -> None:
         proc.wait(timeout=5)
 
 
-def _render_target_app_failure_png(output_path: Path) -> None:
-    """Render an authentic Mini E-Commerce /products HTTP 500 failure screenshot."""
+def _render_target_app_failure_media(output_png_path: Path, output_webm_path: Path) -> None:
+    """Render an authentic Mini E-Commerce /products HTTP 500 PNG and playable WebM video."""
     css_text = TARGET_APP_CSS_PATH.read_text(encoding="utf-8")
     html = f"""<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <title>AutoTriage Store — Catálogo de Produtos</title>
+    <title>AutoTriage Store: Catálogo de Produtos</title>
     <style>{css_text}</style>
   </head>
   <body>
@@ -160,14 +163,34 @@ def _render_target_app_failure_png(output_path: Path) -> None:
   </body>
 </html>
 """
+    video_dir = output_webm_path.parent / "_video_capture"
+    video_dir.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
         try:
-            page = browser.new_page(viewport={"width": 960, "height": 440}, device_scale_factor=2)
+            context = browser.new_context(
+                viewport={"width": 960, "height": 540},
+                device_scale_factor=2,
+                record_video_dir=str(video_dir),
+                record_video_size={"width": 960, "height": 540},
+            )
+            page = context.new_page()
             page.set_content(html, wait_until="load")
-            page.screenshot(path=str(output_path), full_page=False)
+            page.wait_for_timeout(350)
+            page.screenshot(path=str(output_png_path), full_page=False)
+            video = page.video
+            context.close()
+            if video is not None:
+                recorded_path = Path(video.path())
+                output_webm_path.write_bytes(recorded_path.read_bytes())
         finally:
             browser.close()
+
+
+def _render_target_app_failure_png(output_path: Path) -> None:
+    """Backwards-compatible helper rendering only the failure screenshot PNG."""
+    dummy_webm = output_path.with_suffix(".webm")
+    _render_target_app_failure_media(output_path, dummy_webm)
 
 
 def _write_confirmed_artifacts(
@@ -176,6 +199,7 @@ def _write_confirmed_artifacts(
     reports_dir: Path,
     scratch_dir: Path,
     failure_png_source: Path,
+    failure_webm_source: Path | None = None,
 ) -> dict[str, str]:
     reports_dir.mkdir(parents=True, exist_ok=True)
     scratch_dir.mkdir(parents=True, exist_ok=True)
@@ -193,10 +217,13 @@ def _write_confirmed_artifacts(
     trace_path.write_bytes(b"PK\x03\x04playwright-sandbox-trace-preview" * 64)
 
     video_path = run_dir / "video_bug2_percent_500.webm"
-    video_path.write_bytes(b"\x1a\x45\xdf\xa3playwright-sandbox-video-preview" * 128)
+    if failure_webm_source is not None and failure_webm_source.is_file():
+        video_path.write_bytes(failure_webm_source.read_bytes())
+    else:
+        video_path.write_bytes(b"\x1a\x45\xdf\xa3playwright-sandbox-video-preview" * 128)
 
     md_content = (
-        f"# Triage Report — {report_id}\n\n"
+        f"# Triage Report: {report_id}\n\n"
         f"- **Report ID:** `{report_id}`\n"
         "- **Status:** `CONFIRMED`\n"
         "- **Severity:** `high`\n"
@@ -243,11 +270,13 @@ def _write_confirmed_artifacts(
 
 
 def create_preview_app() -> FastAPI:
-    """ASGI app factory launched by uvicorn for deterministic Dashboard screenshot capture."""
+    """ASGI app factory launched by uvicorn for deterministic SPA preview capture."""
     reports_dir = Path(os.environ["TRIAGE_REPORTS_DIR"]).resolve()
     scratch_dir = Path(os.environ["E2E_SCRATCH_DIR"]).resolve()
     db_path = Path(os.environ["FACTORY_DB_PATH"]).resolve()
     failure_png_source = Path(os.environ["PREVIEW_FAILURE_PNG_PATH"]).resolve()
+    raw_webm = os.environ.get("PREVIEW_FAILURE_WEBM_PATH", "").strip()
+    failure_webm_source = Path(raw_webm).resolve() if raw_webm else None
 
     async def _preview_runner(job: QueuedJob, reporter: ProgressReporter) -> FactoryState:
         state = create_initial_state(
@@ -318,7 +347,7 @@ def create_preview_app() -> FastAPI:
             state["final_status"] = "needs-human-triage"
             return state
 
-        # Default: Bug 2 — '%' HTTP 500 -> CONFIRMED with rich artifacts
+        # Default: Bug 2 ('%' HTTP 500) -> CONFIRMED with rich artifacts
         state["triage"] = TriageResult(
             is_duplicate=False,
             severity="high",
@@ -337,6 +366,7 @@ def create_preview_app() -> FastAPI:
             reports_dir=reports_dir,
             scratch_dir=scratch_dir,
             failure_png_source=failure_png_source,
+            failure_webm_source=failure_webm_source,
         )
         state["attempt_count"] = 1
         state["attempts"] = [
@@ -415,12 +445,20 @@ def create_preview_app() -> FastAPI:
     )
 
 
-def _post_and_wait_terminal(base_url: str, raw_report: str) -> dict[str, Any]:
+def _post_and_wait_terminal(
+    base_url: str,
+    raw_report: str,
+    *,
+    tenant_id: str = "default",
+) -> dict[str, Any]:
     payload = json.dumps({"raw_report": raw_report}).encode("utf-8")
     req = Request(
         f"{base_url}/api/v1/reports",
         data=payload,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "X-Tenant-ID": tenant_id,
+        },
         method="POST",
     )
     with urlopen(req, timeout=5) as resp:
@@ -429,7 +467,12 @@ def _post_and_wait_terminal(base_url: str, raw_report: str) -> dict[str, Any]:
 
     deadline = time.monotonic() + 8.0
     while time.monotonic() < deadline:
-        with urlopen(f"{base_url}/api/v1/reports/{report_id}", timeout=5) as resp:
+        detail_req = Request(
+            f"{base_url}/api/v1/reports/{report_id}",
+            headers={"X-Tenant-ID": tenant_id},
+            method="GET",
+        )
+        with urlopen(detail_req, timeout=5) as resp:
             detail = json.loads(resp.read().decode("utf-8"))
         if detail.get("is_terminal"):
             return dict(detail)
@@ -437,14 +480,25 @@ def _post_and_wait_terminal(base_url: str, raw_report: str) -> dict[str, Any]:
     raise TimeoutError(f"Relatório {report_id} não concluiu a tempo.")
 
 
-def capture_preview(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
-    """Capture a crisp, portfolio-ready PNG preview of the Observability Dashboard."""
+def capture_preview(
+    output_path: Path = DEFAULT_OUTPUT_PATH,
+    landing_output_path: Path = DEFAULT_LANDING_OUTPUT_PATH,
+) -> tuple[Path, Path]:
+    """Capture crisp, portfolio-ready PNG previews of the Landing Page and Investigation Room."""
+    frontend_index = REPO_ROOT / "frontend" / "dist" / "index.html"
+    if not frontend_index.is_file():
+        raise FileNotFoundError(
+            "frontend/dist/index.html não encontrado. Execute 'npm run build' em frontend/ antes."
+        )
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    landing_output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="autotriage_preview_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         failure_png = tmp_root / "target_app_bug2_500.png"
-        _render_target_app_failure_png(failure_png)
+        failure_webm = tmp_root / "target_app_bug2_500.webm"
+        _render_target_app_failure_media(failure_png, failure_webm)
 
         port = _find_free_port()
         base_url = f"http://{SERVER_HOST}:{port}"
@@ -456,6 +510,7 @@ def capture_preview(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
         env["E2E_SCRATCH_DIR"] = str(tmp_root / "scratch")
         env["TARGET_APP_URL"] = "http://127.0.0.1:3000"
         env["PREVIEW_FAILURE_PNG_PATH"] = str(failure_png)
+        env["PREVIEW_FAILURE_WEBM_PATH"] = str(failure_webm)
 
         proc: subprocess.Popen[bytes] | None = None
         with log_path.open("wb") as log_handle:
@@ -481,17 +536,23 @@ def capture_preview(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
                 )
                 _wait_for_http_200(f"{base_url}/health", proc, log_path)
 
-                # Seed 2 contrasting terminal outcomes in Recent History first
+                # Seed multi-tenant runs across workspaces for realistic SaaS state
                 _post_and_wait_terminal(
                     base_url,
                     "Fui pagar com Pix em /checkout e o botão sumiu da tela.",
+                    tenant_id="default",
                 )
                 _post_and_wait_terminal(
                     base_url,
                     "No checkout, aplicar o cupom DESC10 duas vezes deixa o total negativo.",
+                    tenant_id="fintech-sandbox",
+                )
+                _post_and_wait_terminal(
+                    base_url,
+                    "Ao pesquisar '%' em /products a vitrine retorna HTTP 500.",
+                    tenant_id="demo-qa",
                 )
 
-                # Open Dashboard in Chromium, trigger Preset 2 live, and capture full page
                 with sync_playwright() as p:
                     browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
                     try:
@@ -518,30 +579,45 @@ def capture_preview(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
                         page.on("pageerror", _on_pageerror)
                         page.on("response", _on_response)
 
-                        page.goto(f"{base_url}/?poll_ms=150", wait_until="networkidle")
-                        expect(page.locator("#health-status")).to_have_text("ONLINE")
-                        expect(page.locator(".preset-card")).to_have_count(5)
+                        # 1. Capture Landing Page (/) with Hero + live Benchmark strip
+                        page.goto(f"{base_url}/", wait_until="networkidle")
+                        expect(
+                            page.get_by_role(
+                                "heading", name=re.compile(r"Transforme relatos vagos de bugs")
+                            )
+                        ).to_be_visible()
+                        expect(page.get_by_text("API LIVE", exact=False)).to_be_visible()
+                        page.set_viewport_size({"width": 1440, "height": 1360})
+                        page.wait_for_timeout(200)
+                        page.screenshot(path=str(landing_output_path), full_page=False)
 
-                        preset2 = page.locator(
-                            '.preset-card[data-preset-id="bug2-search-percent-500"]'
-                        )
-                        preset2.click()
-                        page.get_by_role("button", name="Enviar para a Fábrica").click()
+                        # 2. Submit Preset 2 in /app/new and capture Investigation Room
+                        page.set_viewport_size({"width": 1440, "height": 960})
+                        page.goto(f"{base_url}/app/new", wait_until="networkidle")
+                        expect(page.locator('[data-testid^="preset-card-"]')).to_have_count(5)
 
-                        expect(page.locator("#current-status-badge")).to_have_text(
-                            "CONFIRMED",
-                            timeout=10000,
+                        page.get_by_test_id("preset-card-bug2-search-percent-500").click()
+                        page.get_by_test_id("submit-investigation-btn").click()
+
+                        expect(page).to_have_url(re.compile(r"/app/runs/REP-"))
+                        expect(
+                            page.get_by_text("Veredito: Bug Confirmado com Prova Reproduzível")
+                        ).to_be_visible(timeout=15000)
+
+                        # Switch to Visual Evidence tab so screenshot + diagnostic bundle shine
+                        page.get_by_role("tab", name="Evidências Visuais").click()
+                        expect(page.get_by_test_id("evidence-screenshot-img")).to_be_visible(
+                            timeout=10000
                         )
-                        expect(page.locator("#history-list .history-btn")).to_have_count(3)
-                        expect(page.locator("#code-test-spec")).to_contain_text(
-                            "def test_bug2_percent_search_should_not_return_http_500"
-                        )
-                        expect(page.locator("#code-report-md")).to_contain_text("# Triage Report")
-                        expect(page.locator("#evidence-screenshot")).to_be_visible()
                         page.wait_for_function(
-                            "() => { const img = document.getElementById('evidence-screenshot');"
-                            " return Boolean(img && img.complete && img.naturalWidth > 100); }"
+                            "() => { const img = document.querySelector("
+                            "'[data-testid=\"evidence-screenshot-img\"]');"
+                            " const vid = document.querySelector('video');"
+                            " const imgOk = Boolean(img && img.complete && img.naturalWidth > 100);"
+                            " const vidOk = !vid || vid.readyState >= 1;"
+                            " return imgOk && vidOk; }"
                         )
+                        page.wait_for_timeout(300)
 
                         assert not console_errors, f"Erros de console: {console_errors}"
                         assert not page_errors, f"Erros de JS: {page_errors}"
@@ -553,23 +629,35 @@ def capture_preview(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
             finally:
                 _terminate_process(proc)
 
-    return output_path
+    return output_path, landing_output_path
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Gera a captura reprodutível do Dashboard em docs/assets/dashboard-preview.png."
+        description="Gera capturas reprodutíveis da SPA em docs/assets/."
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=DEFAULT_OUTPUT_PATH,
-        help=f"Caminho de saída do PNG (padrão: {DEFAULT_OUTPUT_PATH}).",
+        help=f"Saída do preview da Sala de Investigação (padrão: {DEFAULT_OUTPUT_PATH}).",
+    )
+    parser.add_argument(
+        "--landing-output",
+        type=Path,
+        default=DEFAULT_LANDING_OUTPUT_PATH,
+        help=f"Saída do preview da Landing Page (padrão: {DEFAULT_LANDING_OUTPUT_PATH}).",
     )
     args = parser.parse_args(argv)
-    written = capture_preview(args.output)
-    size_kb = written.stat().st_size / 1024
-    print(f"Preview do Dashboard salvo em: {written} ({size_kb:.1f} KB)")
+    dashboard_written, landing_written = capture_preview(args.output, args.landing_output)
+    print(
+        f"Preview da Sala de Investigação salvo em: {dashboard_written} "
+        f"({dashboard_written.stat().st_size / 1024:.1f} KB)"
+    )
+    print(
+        f"Preview da Landing Page salvo em: {landing_written} "
+        f"({landing_written.stat().st_size / 1024:.1f} KB)"
+    )
     return 0
 
 

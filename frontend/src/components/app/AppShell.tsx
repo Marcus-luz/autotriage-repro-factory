@@ -269,17 +269,11 @@ export function AppShell() {
                 <BarChart3 className="h-4 w-4 shrink-0" />
                 Benchmarks
               </span>
-              <span className="rounded border border-hairline bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                Etapa 3
-              </span>
             </NavLink>
             <NavLink to="/app/governance" className={navLinkClass}>
               <span className="inline-flex items-center gap-2.5">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 Governança
-              </span>
-              <span className="rounded border border-hairline bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                Etapa 3
               </span>
             </NavLink>
           </div>

@@ -26,6 +26,8 @@ htmlcov/
 
 # Node / Front-end
 node_modules/
+frontend/node_modules/
+frontend/dist/
 .next/
 out/
 

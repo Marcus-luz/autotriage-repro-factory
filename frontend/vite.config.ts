@@ -17,6 +17,7 @@ export default defineConfig({
           "vendor-react": ["react", "react-dom", "react-router-dom"],
           "vendor-markdown": ["react-markdown", "remark-gfm"],
           "vendor-syntax": ["highlight.js/lib/core", "highlight.js/lib/languages/python"],
+          "vendor-charts": ["recharts"],
         },
       },
     },

@@ -1,4 +1,4 @@
-"""FastAPI asynchronous entrypoint serving REST v1 endpoints and the observability Dashboard."""
+"""FastAPI asynchronous entrypoint serving REST v1 endpoints and the React SaaS SPA."""
 
 from __future__ import annotations
 
@@ -44,8 +44,11 @@ from api.store import ReportStore
 from orchestrator.mcp_client import REPO_ROOT
 from orchestrator.state import DEFAULT_TARGET_APP_URL, resolve_max_repro_attempts
 
-DEFAULT_DASHBOARD_DIR = REPO_ROOT / "dashboard"
+DEFAULT_FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
 DEFAULT_EVALS_LATEST_PATH = REPO_ROOT / "evals" / "results" / "latest.json"
+_RESERVED_API_PREFIXES: frozenset[str] = frozenset(
+    {"api", "health", "docs", "redoc", "openapi.json", "assets"}
+)
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:8000",
     "http://localhost:8000",
@@ -143,7 +146,7 @@ def create_app(
     runner: FactoryRunner | None = None,
     reports_dir: Path | None = None,
     scratch_dir: Path | None = None,
-    dashboard_dir: Path | None = None,
+    frontend_dist_dir: Path | None = None,
     evals_latest_path: Path | None = None,
     load_env: bool = False,
 ) -> FastAPI:
@@ -159,7 +162,7 @@ def create_app(
         reports_dir=reports_dir,
         scratch_dir=scratch_dir,
     )
-    resolved_dashboard_dir = (dashboard_dir or DEFAULT_DASHBOARD_DIR).resolve()
+    resolved_frontend_dir = (frontend_dist_dir or DEFAULT_FRONTEND_DIST_DIR).resolve()
     resolved_evals_path = (evals_latest_path or DEFAULT_EVALS_LATEST_PATH).resolve()
 
     @asynccontextmanager
@@ -362,23 +365,45 @@ def create_app(
             content_disposition_type=disposition,
         )
 
-    assets_dir = resolved_dashboard_dir / "assets"
+    assets_dir = resolved_frontend_dir / "assets"
     if assets_dir.is_dir():
         application.mount(
             "/assets",
             StaticFiles(directory=str(assets_dir)),
-            name="dashboard-assets",
+            name="frontend-assets",
         )
 
-    @application.get("/", include_in_schema=False)
-    async def serve_dashboard_index() -> FileResponse:
-        index_path = resolved_dashboard_dir / "index.html"
+    def _serve_spa_index() -> FileResponse:
+        index_path = resolved_frontend_dir / "index.html"
         if not index_path.is_file():
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Dashboard index.html não encontrado.",
+                detail=(
+                    "Build de produção do frontend (frontend/dist/index.html) não encontrado. "
+                    "Execute 'npm run build' em frontend/."
+                ),
             )
         return FileResponse(index_path, media_type="text/html; charset=utf-8")
+
+    @application.get("/", include_in_schema=False)
+    async def serve_spa_root() -> FileResponse:
+        return _serve_spa_index()
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa_fallback(full_path: str) -> FileResponse:
+        trimmed = full_path.lstrip("/")
+        first_segment = trimmed.split("/", 1)[0].lower() if trimmed else ""
+        if (
+            first_segment in _RESERVED_API_PREFIXES
+            or ".." in trimmed
+            or "\\" in trimmed
+            or "\x00" in trimmed
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Recurso não encontrado.",
+            )
+        return _serve_spa_index()
 
     return application
 

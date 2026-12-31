@@ -274,6 +274,65 @@ export interface EvalsLatestResponse {
   results: EvalScenarioItem[];
 }
 
+export interface VerdictDistribution {
+  confirmed: number;
+  duplicate: number;
+  needs_human_triage: number;
+  failed: number;
+  in_progress: number;
+}
+
+export interface TenantConsumptionSummary {
+  tenant_id: string;
+  workspace_name: string;
+  plan: WorkspacePlan;
+  isolation_model: IsolationModel;
+  runs_count: number;
+  confirmed_count: number;
+  early_exit_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+}
+
+export interface GovernancePolicies {
+  max_repro_attempts: number;
+  strict_msgpack: boolean;
+  sandbox_network: string;
+  sandbox_timeout_seconds: number;
+  qa_judge_context_isolation: boolean;
+  path_traversal_defense: boolean;
+  llm_primary_provider: string;
+  llm_fallback_provider: string;
+}
+
+export interface GovernanceAuditEvent {
+  event_id: string;
+  timestamp: string;
+  tenant_id: string;
+  report_id: string;
+  action: string;
+  status: ReportStatus;
+  severity: SeverityLevel | null;
+  attempt_count: number;
+  total_tokens: number;
+  summary: string;
+}
+
+export interface GovernanceSummaryResponse {
+  generated_at: string;
+  total_runs: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_tokens: number;
+  early_exit_count: number;
+  early_exit_rate: number;
+  verdict_distribution: VerdictDistribution;
+  tenant_consumption: TenantConsumptionSummary[];
+  policies: GovernancePolicies;
+  recent_audit_events: GovernanceAuditEvent[];
+}
+
 function buildHeaders(tenantId?: string, extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
   const resolvedTenant = (tenantId?.trim().toLowerCase() || getStoredTenantId()).trim();
@@ -315,6 +374,17 @@ async function fetchJson<T>(
 
 export function fetchLatestEvals(signal?: AbortSignal): Promise<EvalsLatestResponse> {
   return fetchJson<EvalsLatestResponse>("/api/v1/evals/latest", { signal });
+}
+
+export function fetchGovernanceSummary(
+  auditLimit = 50,
+  signal?: AbortSignal,
+): Promise<GovernanceSummaryResponse> {
+  const clamped = Math.max(1, Math.min(100, Math.trunc(auditLimit)));
+  return fetchJson<GovernanceSummaryResponse>(
+    `/api/v1/governance/summary?audit_limit=${clamped}`,
+    { signal },
+  );
 }
 
 export function fetchWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
