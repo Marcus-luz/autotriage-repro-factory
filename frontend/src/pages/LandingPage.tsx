@@ -6,7 +6,7 @@ import { HowItWorksSection } from "@/components/landing/HowItWorksSection";
 import { Navbar } from "@/components/landing/Navbar";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { ProofMetricsStrip } from "@/components/landing/ProofMetricsStrip";
-import { type EvalsLatestResponse, fetchLatestEvals } from "@/lib/api";
+import { type EvalsLatestResponse, fetchLatestEvals, warmupBackend } from "@/lib/api";
 
 export function LandingPage() {
   const [evals, setEvals] = useState<EvalsLatestResponse | null>(null);
@@ -15,6 +15,8 @@ export function LandingPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    void warmupBackend(controller.signal);
+
     fetchLatestEvals(controller.signal)
       .then((data) => {
         setEvals(data);

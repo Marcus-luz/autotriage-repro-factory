@@ -157,7 +157,7 @@ export function HeroSection() {
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                to="/app"
+                to="/app/new?preset=bug2"
                 className={cn(buttonVariants({ variant: "brand", size: "lg" }), "w-full sm:w-auto")}
               >
                 Explorar Demo Interativa
