@@ -15,19 +15,52 @@ from typing import Any, cast
 import aiosqlite
 
 from api.schemas import (
+    DEFAULT_TENANT_ID,
     TERMINAL_REPORT_STATUSES,
     ArtifactInfo,
+    GovernanceAuditEvent,
+    GovernancePolicies,
+    GovernanceSummaryResponse,
+    IsolationModel,
     ReportDetailResponse,
     ReportListItem,
     ReportStage,
     ReportStatus,
     StageEvent,
+    TenantConsumptionSummary,
     TokenUsageSummary,
+    VerdictDistribution,
+    WorkspacePlan,
+    WorkspaceSummary,
 )
 from orchestrator.mcp_client import REPO_ROOT
 from orchestrator.state import QAVerdict, ReproAttempt, TriageResult
 
 DEFAULT_FACTORY_DB_REL = "data/factory.db"
+
+SEED_WORKSPACES: tuple[tuple[str, str, WorkspacePlan, IsolationModel, str], ...] = (
+    (
+        "default",
+        "Acme E-commerce",
+        "Pro",
+        "Pool",
+        "Workspace principal de demonstração para o fluxo de e-commerce e triagem automatizada.",
+    ),
+    (
+        "fintech-sandbox",
+        "PampaPay Fintech",
+        "Enterprise",
+        "Bridge",
+        "Ambiente regulado com isolamento Bridge e telemetria dedicada de auditoria.",
+    ),
+    (
+        "demo-qa",
+        "Demo QA Lab",
+        "Starter",
+        "Pool",
+        "Laboratório aberto de QA para validação rápida em Free Tier LLM.",
+    ),
+)
 
 _SECRET_ENV_KEYS: tuple[str, ...] = (
     "GROQ_API_KEY",
@@ -127,12 +160,41 @@ class ReportStore:
             yield conn
 
     async def initialize(self) -> None:
-        """Create the api_reports schema and indexes if they do not exist."""
+        """Create workspaces/api_reports schemas, migrate tenant_id safely, and seed workspaces."""
+        seed_timestamp = utc_now_iso()
         async with self._connect() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS workspaces (
+                    tenant_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    plan TEXT NOT NULL,
+                    isolation_model TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            for tenant_id, name, plan, isolation_model, description in SEED_WORKSPACES:
+                await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO workspaces (
+                        tenant_id,
+                        name,
+                        plan,
+                        isolation_model,
+                        description,
+                        created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?);
+                    """,
+                    (tenant_id, name, plan, isolation_model, description, seed_timestamp),
+                )
+
             await conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS api_reports (
                     report_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
                     raw_report TEXT NOT NULL,
                     target_url TEXT NOT NULL,
                     status TEXT NOT NULL,
@@ -157,10 +219,26 @@ class ReportStore:
                 );
                 """
             )
+
+            # Safe idempotent migration for pre-existing SQLite databases lacking tenant_id.
+            async with conn.execute("PRAGMA table_info(api_reports);") as cursor:
+                column_rows = await cursor.fetchall()
+            existing_columns = {str(col["name"]) for col in column_rows}
+            if "tenant_id" not in existing_columns:
+                await conn.execute(
+                    "ALTER TABLE api_reports ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default';"
+                )
+
             await conn.execute(
                 """
                 CREATE INDEX IF NOT EXISTS idx_api_reports_created_at
                 ON api_reports (created_at DESC);
+                """
+            )
+            await conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_api_reports_tenant_created_at
+                ON api_reports (tenant_id, created_at DESC);
                 """
             )
             await conn.commit()
@@ -228,9 +306,11 @@ class ReportStore:
         raw_report: str,
         target_url: str,
         max_attempts: int,
+        tenant_id: str = DEFAULT_TENANT_ID,
     ) -> ReportDetailResponse:
-        """Insert a new QUEUED report execution record."""
+        """Insert a new QUEUED report execution record scoped to tenant_id."""
         now_iso = utc_now_iso()
+        resolved_tenant = tenant_id.strip() or DEFAULT_TENANT_ID
         initial_event = StageEvent(
             status="QUEUED",
             stage="queued",
@@ -245,6 +325,7 @@ class ReportStore:
                 """
                 INSERT INTO api_reports (
                     report_id,
+                    tenant_id,
                     raw_report,
                     target_url,
                     status,
@@ -267,12 +348,13 @@ class ReportStore:
                     created_at,
                     updated_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, NULL, 0, ?, 0, 0, 0, 0, NULL,
+                    ?, ?, ?, ?, ?, ?, NULL, 0, ?, 0, 0, 0, 0, NULL,
                     NULL, '[]', NULL, ?, '[]', '{}', NULL, ?, ?
                 );
                 """,
                 (
                     report_id,
+                    resolved_tenant,
                     raw_report,
                     target_url,
                     "QUEUED",
@@ -285,7 +367,7 @@ class ReportStore:
             )
             await conn.commit()
 
-        created = await self.get_report(report_id)
+        created = await self.get_report(report_id, tenant_id=resolved_tenant)
         if created is None:  # pragma: no cover - defensive invariant
             raise RuntimeError(f"Falha ao ler relatório recém-criado: {report_id}")
         return created
@@ -547,19 +629,33 @@ class ReportStore:
             )
             await conn.commit()
 
-    async def get_report(self, report_id: str) -> ReportDetailResponse | None:
-        """Fetch full execution detail by report_id, or None when absent."""
-        record = await self.get_report_record(report_id)
+    async def get_report(
+        self,
+        report_id: str,
+        *,
+        tenant_id: str | None = None,
+    ) -> ReportDetailResponse | None:
+        """Fetch full execution detail by report_id (optionally scoped to tenant_id)."""
+        record = await self.get_report_record(report_id, tenant_id=tenant_id)
         return record.detail if record is not None else None
 
-    async def get_report_record(self, report_id: str) -> StoredReportRecord | None:
-        """Fetch full detail plus internal artifact path map for secure FileResponse serving."""
+    async def get_report_record(
+        self,
+        report_id: str,
+        *,
+        tenant_id: str | None = None,
+    ) -> StoredReportRecord | None:
+        """Fetch full detail plus internal artifact path map, enforcing tenant_id when set."""
+        if tenant_id is not None:
+            query = "SELECT * FROM api_reports WHERE report_id = ? AND tenant_id = ?;"
+            params: tuple[str, ...] = (report_id, tenant_id)
+        else:
+            query = "SELECT * FROM api_reports WHERE report_id = ?;"
+            params = (report_id,)
+
         async with (
             self._connect() as conn,
-            conn.execute(
-                "SELECT * FROM api_reports WHERE report_id = ?;",
-                (report_id,),
-            ) as cursor,
+            conn.execute(query, params) as cursor,
         ):
             row = await cursor.fetchone()
 
@@ -567,8 +663,13 @@ class ReportStore:
             return None
         return _row_to_stored_record(row)
 
-    async def list_reports(self, *, limit: int = 30) -> list[ReportListItem]:
-        """List recent report executions ordered newest first."""
+    async def list_reports(
+        self,
+        *,
+        limit: int = 30,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> list[ReportListItem]:
+        """List recent report executions scoped to tenant_id ordered newest first."""
         clamped_limit = max(1, min(200, int(limit)))
         async with (
             self._connect() as conn,
@@ -576,6 +677,7 @@ class ReportStore:
                 """
                 SELECT
                     report_id,
+                    tenant_id,
                     raw_report,
                     target_url,
                     status,
@@ -589,15 +691,284 @@ class ReportStore:
                     created_at,
                     updated_at
                 FROM api_reports
+                WHERE tenant_id = ?
                 ORDER BY created_at DESC, rowid DESC
                 LIMIT ?;
                 """,
-                (clamped_limit,),
+                (tenant_id, clamped_limit),
             ) as cursor,
         ):
             rows = await cursor.fetchall()
 
         return [_row_to_list_item(row) for row in rows]
+
+    async def list_workspaces(self) -> list[WorkspaceSummary]:
+        """Return seeded SaaS workspaces with live execution counts and token totals."""
+        async with (
+            self._connect() as conn,
+            conn.execute(
+                """
+                SELECT
+                    w.tenant_id,
+                    w.name,
+                    w.plan,
+                    w.isolation_model,
+                    w.description,
+                    w.created_at,
+                    COUNT(r.report_id) AS runs_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'CONFIRMED' THEN 1 ELSE 0 END),
+                        0
+                    ) AS confirmed_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'DUPLICATE' THEN 1 ELSE 0 END),
+                        0
+                    ) AS duplicate_count,
+                    COALESCE(SUM(r.total_tokens), 0) AS total_tokens
+                FROM workspaces w
+                LEFT JOIN api_reports r ON r.tenant_id = w.tenant_id
+                GROUP BY
+                    w.tenant_id,
+                    w.name,
+                    w.plan,
+                    w.isolation_model,
+                    w.description,
+                    w.created_at
+                ORDER BY
+                    CASE w.tenant_id
+                        WHEN 'default' THEN 0
+                        WHEN 'fintech-sandbox' THEN 1
+                        WHEN 'demo-qa' THEN 2
+                        ELSE 3
+                    END,
+                    w.created_at ASC;
+                """
+            ) as cursor,
+        ):
+            rows = await cursor.fetchall()
+
+        return [
+            WorkspaceSummary(
+                tenant_id=str(row["tenant_id"]),
+                name=str(row["name"]),
+                plan=cast(WorkspacePlan, str(row["plan"])),
+                isolation_model=cast(IsolationModel, str(row["isolation_model"])),
+                description=str(row["description"] or ""),
+                runs_count=int(row["runs_count"] or 0),
+                confirmed_count=int(row["confirmed_count"] or 0),
+                duplicate_count=int(row["duplicate_count"] or 0),
+                total_tokens=int(row["total_tokens"] or 0),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
+
+    async def get_governance_summary(
+        self,
+        *,
+        policies: GovernancePolicies,
+        audit_limit: int = 20,
+    ) -> GovernanceSummaryResponse:
+        """Compute Control Plane governance metrics across all workspaces and executions."""
+        clamped_audit_limit = max(1, min(100, int(audit_limit)))
+
+        async with self._connect() as conn:
+            async with conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_runs,
+                    COALESCE(SUM(input_tokens), 0) AS total_input_tokens,
+                    COALESCE(SUM(output_tokens), 0) AS total_output_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                    COALESCE(
+                        SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END),
+                        0
+                    ) AS confirmed_count,
+                    COALESCE(
+                        SUM(CASE WHEN status = 'DUPLICATE' THEN 1 ELSE 0 END),
+                        0
+                    ) AS duplicate_count,
+                    COALESCE(
+                        SUM(CASE WHEN status = 'NEEDS_HUMAN_TRIAGE' THEN 1 ELSE 0 END),
+                        0
+                    ) AS needs_human_triage_count,
+                    COALESCE(
+                        SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END),
+                        0
+                    ) AS failed_count
+                FROM api_reports;
+                """
+            ) as cursor:
+                totals_row = await cursor.fetchone()
+
+            async with conn.execute(
+                """
+                SELECT
+                    w.tenant_id,
+                    w.name AS workspace_name,
+                    w.plan,
+                    w.isolation_model,
+                    COUNT(r.report_id) AS runs_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'CONFIRMED' THEN 1 ELSE 0 END),
+                        0
+                    ) AS confirmed_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'DUPLICATE' THEN 1 ELSE 0 END),
+                        0
+                    ) AS early_exit_count,
+                    COALESCE(SUM(r.input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(r.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(r.total_tokens), 0) AS total_tokens
+                FROM workspaces w
+                LEFT JOIN api_reports r ON r.tenant_id = w.tenant_id
+                GROUP BY w.tenant_id, w.name, w.plan, w.isolation_model
+                ORDER BY
+                    CASE w.tenant_id
+                        WHEN 'default' THEN 0
+                        WHEN 'fintech-sandbox' THEN 1
+                        WHEN 'demo-qa' THEN 2
+                        ELSE 3
+                    END,
+                    w.tenant_id ASC;
+                """
+            ) as cursor:
+                ws_consumption_rows = await cursor.fetchall()
+
+            # Include any ad-hoc tenant_ids that exist in api_reports but not in workspaces.
+            async with conn.execute(
+                """
+                SELECT
+                    r.tenant_id,
+                    COUNT(r.report_id) AS runs_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'CONFIRMED' THEN 1 ELSE 0 END),
+                        0
+                    ) AS confirmed_count,
+                    COALESCE(
+                        SUM(CASE WHEN r.status = 'DUPLICATE' THEN 1 ELSE 0 END),
+                        0
+                    ) AS early_exit_count,
+                    COALESCE(SUM(r.input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(r.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(r.total_tokens), 0) AS total_tokens
+                FROM api_reports r
+                LEFT JOIN workspaces w ON w.tenant_id = r.tenant_id
+                WHERE w.tenant_id IS NULL
+                GROUP BY r.tenant_id
+                ORDER BY r.tenant_id ASC;
+                """
+            ) as cursor:
+                extra_tenant_rows = await cursor.fetchall()
+
+            async with conn.execute(
+                """
+                SELECT
+                    report_id,
+                    tenant_id,
+                    raw_report,
+                    status,
+                    severity,
+                    attempt_count,
+                    total_tokens,
+                    stage_history_json,
+                    updated_at,
+                    created_at
+                FROM api_reports
+                ORDER BY updated_at DESC, created_at DESC, rowid DESC
+                LIMIT ?;
+                """,
+                (clamped_audit_limit,),
+            ) as cursor:
+                audit_rows = await cursor.fetchall()
+
+        total_runs = int(totals_row["total_runs"] or 0) if totals_row else 0
+        total_input_tokens = int(totals_row["total_input_tokens"] or 0) if totals_row else 0
+        total_output_tokens = int(totals_row["total_output_tokens"] or 0) if totals_row else 0
+        total_tokens = int(totals_row["total_tokens"] or 0) if totals_row else 0
+        confirmed_count = int(totals_row["confirmed_count"] or 0) if totals_row else 0
+        duplicate_count = int(totals_row["duplicate_count"] or 0) if totals_row else 0
+        needs_human_count = int(totals_row["needs_human_triage_count"] or 0) if totals_row else 0
+        failed_count = int(totals_row["failed_count"] or 0) if totals_row else 0
+        in_progress_count = max(
+            0,
+            total_runs - (confirmed_count + duplicate_count + needs_human_count + failed_count),
+        )
+        early_exit_rate = round(duplicate_count / total_runs, 4) if total_runs > 0 else 0.0
+
+        tenant_consumption: list[TenantConsumptionSummary] = [
+            TenantConsumptionSummary(
+                tenant_id=str(row["tenant_id"]),
+                workspace_name=str(row["workspace_name"]),
+                plan=cast(WorkspacePlan, str(row["plan"])),
+                isolation_model=cast(IsolationModel, str(row["isolation_model"])),
+                runs_count=int(row["runs_count"] or 0),
+                confirmed_count=int(row["confirmed_count"] or 0),
+                early_exit_count=int(row["early_exit_count"] or 0),
+                input_tokens=int(row["input_tokens"] or 0),
+                output_tokens=int(row["output_tokens"] or 0),
+                total_tokens=int(row["total_tokens"] or 0),
+            )
+            for row in ws_consumption_rows
+        ]
+        for row in extra_tenant_rows:
+            tenant_slug = str(row["tenant_id"])
+            tenant_consumption.append(
+                TenantConsumptionSummary(
+                    tenant_id=tenant_slug,
+                    workspace_name=tenant_slug,
+                    plan="Starter",
+                    isolation_model="Pool",
+                    runs_count=int(row["runs_count"] or 0),
+                    confirmed_count=int(row["confirmed_count"] or 0),
+                    early_exit_count=int(row["early_exit_count"] or 0),
+                    input_tokens=int(row["input_tokens"] or 0),
+                    output_tokens=int(row["output_tokens"] or 0),
+                    total_tokens=int(row["total_tokens"] or 0),
+                )
+            )
+
+        audit_events: list[GovernanceAuditEvent] = []
+        for idx, row in enumerate(audit_rows, start=1):
+            report_status = cast(ReportStatus, str(row["status"]))
+            history = _loads_stage_history(row["stage_history_json"])
+            summary_text = (
+                history[-1].message if history else str(row["raw_report"] or "").strip()[:140]
+            )
+            audit_events.append(
+                GovernanceAuditEvent(
+                    event_id=f"AUD-{row['report_id']}-{idx}",
+                    timestamp=str(row["updated_at"] or row["created_at"]),
+                    tenant_id=str(row["tenant_id"] or DEFAULT_TENANT_ID),
+                    report_id=str(row["report_id"]),
+                    action=_status_to_audit_action(report_status),
+                    status=report_status,
+                    severity=row["severity"],
+                    attempt_count=int(row["attempt_count"] or 0),
+                    total_tokens=int(row["total_tokens"] or 0),
+                    summary=summary_text,
+                )
+            )
+
+        return GovernanceSummaryResponse(
+            generated_at=utc_now_iso(),
+            total_runs=total_runs,
+            total_input_tokens=total_input_tokens,
+            total_output_tokens=total_output_tokens,
+            total_tokens=total_tokens,
+            early_exit_count=duplicate_count,
+            early_exit_rate=early_exit_rate,
+            verdict_distribution=VerdictDistribution(
+                confirmed=confirmed_count,
+                duplicate=duplicate_count,
+                needs_human_triage=needs_human_count,
+                failed=failed_count,
+                in_progress=in_progress_count,
+            ),
+            tenant_consumption=tenant_consumption,
+            policies=policies,
+            recent_audit_events=audit_events,
+        )
 
 
 def _dumps_models(items: list[Any]) -> str:
@@ -645,11 +1016,25 @@ def _coerce_verdict(value: Any) -> QAVerdict | None:
     return None
 
 
+def _status_to_audit_action(report_status: ReportStatus) -> str:
+    return {
+        "CONFIRMED": "REPORT_CONFIRMED",
+        "DUPLICATE": "EARLY_EXIT_DUPLICATE",
+        "NEEDS_HUMAN_TRIAGE": "HARD_LIMIT_ESCALATION",
+        "FAILED": "REPORT_FAILED",
+    }.get(report_status, "REPORT_IN_PROGRESS")
+
+
 def _row_to_list_item(row: aiosqlite.Row) -> ReportListItem:
     status = cast(ReportStatus, str(row["status"]))
     stage = cast(ReportStage, str(row["current_stage"]))
+    row_keys = set(row.keys())
+    tenant_id = (
+        str(row["tenant_id"] or DEFAULT_TENANT_ID) if "tenant_id" in row_keys else DEFAULT_TENANT_ID
+    )
     return ReportListItem(
         report_id=str(row["report_id"]),
+        tenant_id=tenant_id,
         raw_report=str(row["raw_report"]),
         target_url=str(row["target_url"]),
         status=status,
@@ -669,6 +1054,10 @@ def _row_to_list_item(row: aiosqlite.Row) -> ReportListItem:
 def _row_to_stored_record(row: aiosqlite.Row) -> StoredReportRecord:
     status = cast(ReportStatus, str(row["status"]))
     stage = cast(ReportStage, str(row["current_stage"]))
+    row_keys = set(row.keys())
+    tenant_id = (
+        str(row["tenant_id"] or DEFAULT_TENANT_ID) if "tenant_id" in row_keys else DEFAULT_TENANT_ID
+    )
     triage = TriageResult.model_validate_json(row["triage_json"]) if row["triage_json"] else None
     attempts = [
         ReproAttempt.model_validate(item) for item in json.loads(row["attempts_json"] or "[]")
@@ -685,6 +1074,7 @@ def _row_to_stored_record(row: aiosqlite.Row) -> StoredReportRecord:
 
     detail = ReportDetailResponse(
         report_id=str(row["report_id"]),
+        tenant_id=tenant_id,
         raw_report=str(row["raw_report"]),
         target_url=str(row["target_url"]),
         status=status,

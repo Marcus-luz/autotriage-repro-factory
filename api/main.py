@@ -1,7 +1,8 @@
-"""FastAPI asynchronous entrypoint serving REST v1 endpoints and the observability Dashboard."""
+"""FastAPI asynchronous entrypoint serving REST v1 endpoints and the React SaaS SPA."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -13,10 +14,11 @@ from typing import Any
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
 from api.artifacts import (
     ArtifactAccessDeniedError,
@@ -26,24 +28,36 @@ from api.artifacts import (
 from api.presets import list_presets
 from api.runner import FactoryRunner, JobCoordinator, LangGraphFactoryRunner, QueuedJob
 from api.schemas import (
+    DEFAULT_TENANT_ID,
     CreateReportRequest,
     CreateReportResponse,
+    EvalsLatestResponse,
+    GovernancePolicies,
+    GovernanceSummaryResponse,
     HealthResponse,
     PresetScenario,
     ReportDetailResponse,
     ReportListItem,
+    WorkspaceSummary,
 )
 from api.store import ReportStore
 from orchestrator.mcp_client import REPO_ROOT
 from orchestrator.state import DEFAULT_TARGET_APP_URL, resolve_max_repro_attempts
 
-DEFAULT_DASHBOARD_DIR = REPO_ROOT / "dashboard"
+DEFAULT_FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
+DEFAULT_EVALS_LATEST_PATH = REPO_ROOT / "evals" / "results" / "latest.json"
+_RESERVED_API_PREFIXES: frozenset[str] = frozenset(
+    {"api", "health", "docs", "redoc", "openapi.json", "assets"}
+)
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:8000",
     "http://localhost:8000",
     "http://127.0.0.1:3000",
     "http://localhost:3000",
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
 )
+_SAFE_TENANT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _RAW_ARTIFACTS_TRAVERSAL_RE = re.compile(
     r"(?i)/api/v1/reports/[^/]+/artifacts/(?:.*(?:\.\.|%2e%2e|%2f|%5c|\\|%00).*)"
 )
@@ -68,13 +82,72 @@ def _resolve_cors_origins() -> list[str]:
     return origins or list(DEFAULT_CORS_ORIGINS)
 
 
+def resolve_tenant_id(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-ID"),
+) -> str:
+    """Resolve optional X-Tenant-ID header with safe fallback to 'default'."""
+    if x_tenant_id is None:
+        return DEFAULT_TENANT_ID
+    cleaned = x_tenant_id.strip().lower()
+    if not cleaned:
+        return DEFAULT_TENANT_ID
+    if not _SAFE_TENANT_ID_RE.fullmatch(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Header X-Tenant-ID inválido. Use apenas letras, números, '-' ou '_'.",
+        )
+    return cleaned
+
+
+def _resolve_governance_policies() -> GovernancePolicies:
+    raw_strict = os.environ.get("LANGGRAPH_STRICT_MSGPACK", "true").strip().lower()
+    strict_msgpack = raw_strict not in {"0", "false", "no", "off"}
+
+    raw_timeout = os.environ.get("SANDBOX_TEST_TIMEOUT_SECONDS", "45").strip()
+    try:
+        sandbox_timeout = max(1, int(raw_timeout))
+    except ValueError:
+        sandbox_timeout = 45
+
+    sandbox_network = (
+        os.environ.get("SANDBOX_NETWORK_LABEL", "sandbox-net (internal: true)").strip()
+        or "sandbox-net (internal: true)"
+    )
+    primary_provider = os.environ.get("LLM_PRIMARY_PROVIDER", "groq").strip() or "groq"
+    fallback_provider = os.environ.get("LLM_FALLBACK_PROVIDER", "gemini").strip() or "gemini"
+
+    return GovernancePolicies(
+        max_repro_attempts=resolve_max_repro_attempts(),
+        strict_msgpack=strict_msgpack,
+        sandbox_network=sandbox_network,
+        sandbox_timeout_seconds=sandbox_timeout,
+        qa_judge_context_isolation=True,
+        path_traversal_defense=True,
+        llm_primary_provider=primary_provider,
+        llm_fallback_provider=fallback_provider,
+    )
+
+
+def _load_evals_latest(evals_path: Path) -> EvalsLatestResponse:
+    if not evals_path.is_file():
+        return EvalsLatestResponse(available=False, mode="unavailable")
+    try:
+        raw_payload = json.loads(evals_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_payload, dict):
+            return EvalsLatestResponse(available=False, mode="unavailable")
+        return EvalsLatestResponse.model_validate({"available": True, **raw_payload})
+    except (OSError, ValueError, ValidationError):
+        return EvalsLatestResponse(available=False, mode="unavailable")
+
+
 def create_app(
     *,
     db_path: str | Path | None = None,
     runner: FactoryRunner | None = None,
     reports_dir: Path | None = None,
     scratch_dir: Path | None = None,
-    dashboard_dir: Path | None = None,
+    frontend_dist_dir: Path | None = None,
+    evals_latest_path: Path | None = None,
     load_env: bool = False,
 ) -> FastAPI:
     """Create a configured FastAPI application with isolated SQLite store and JobCoordinator."""
@@ -89,7 +162,8 @@ def create_app(
         reports_dir=reports_dir,
         scratch_dir=scratch_dir,
     )
-    resolved_dashboard_dir = (dashboard_dir or DEFAULT_DASHBOARD_DIR).resolve()
+    resolved_frontend_dir = (frontend_dist_dir or DEFAULT_FRONTEND_DIST_DIR).resolve()
+    resolved_evals_path = (evals_latest_path or DEFAULT_EVALS_LATEST_PATH).resolve()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -120,7 +194,7 @@ def create_app(
         allow_origins=_resolve_cors_origins(),
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept"],
+        allow_headers=["Content-Type", "Accept", "X-Tenant-ID"],
     )
 
     @application.middleware("http")
@@ -153,13 +227,45 @@ def create_app(
     async def get_presets() -> list[PresetScenario]:
         return list_presets()
 
+    @application.get(
+        "/api/v1/workspaces",
+        response_model=list[WorkspaceSummary],
+        tags=["workspaces"],
+    )
+    async def get_workspaces() -> list[WorkspaceSummary]:
+        return await store.list_workspaces()
+
+    @application.get(
+        "/api/v1/evals/latest",
+        response_model=EvalsLatestResponse,
+        tags=["evals"],
+    )
+    async def get_evals_latest() -> EvalsLatestResponse:
+        return _load_evals_latest(resolved_evals_path)
+
+    @application.get(
+        "/api/v1/governance/summary",
+        response_model=GovernanceSummaryResponse,
+        tags=["governance"],
+    )
+    async def get_governance_summary(
+        audit_limit: int = Query(default=20, ge=1, le=100),
+    ) -> GovernanceSummaryResponse:
+        return await store.get_governance_summary(
+            policies=_resolve_governance_policies(),
+            audit_limit=audit_limit,
+        )
+
     @application.post(
         "/api/v1/reports",
         response_model=CreateReportResponse,
         status_code=status.HTTP_202_ACCEPTED,
         tags=["reports"],
     )
-    async def submit_report(payload: CreateReportRequest) -> CreateReportResponse:
+    async def submit_report(
+        payload: CreateReportRequest,
+        tenant_id: str = Depends(resolve_tenant_id),
+    ) -> CreateReportResponse:
         report_id = _generate_report_id()
         target_url = payload.target_url or _resolve_default_target_url()
         max_attempts = resolve_max_repro_attempts()
@@ -169,6 +275,7 @@ def create_app(
             raw_report=payload.raw_report,
             target_url=target_url,
             max_attempts=max_attempts,
+            tenant_id=tenant_id,
         )
         coordinator.enqueue(
             QueuedJob(
@@ -180,6 +287,7 @@ def create_app(
         )
         return CreateReportResponse(
             report_id=created.report_id,
+            tenant_id=created.tenant_id,
             status="QUEUED",
             target_url=created.target_url,
             max_attempts=created.max_attempts,
@@ -193,16 +301,20 @@ def create_app(
     )
     async def get_reports(
         limit: int = Query(default=30, ge=1, le=100),
+        tenant_id: str = Depends(resolve_tenant_id),
     ) -> list[ReportListItem]:
-        return await store.list_reports(limit=limit)
+        return await store.list_reports(limit=limit, tenant_id=tenant_id)
 
     @application.get(
         "/api/v1/reports/{report_id}",
         response_model=ReportDetailResponse,
         tags=["reports"],
     )
-    async def get_report_detail(report_id: str) -> ReportDetailResponse:
-        detail = await store.get_report(report_id)
+    async def get_report_detail(
+        report_id: str,
+        tenant_id: str = Depends(resolve_tenant_id),
+    ) -> ReportDetailResponse:
+        detail = await store.get_report(report_id, tenant_id=tenant_id)
         if detail is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -214,8 +326,12 @@ def create_app(
         "/api/v1/reports/{report_id}/artifacts/{artifact_name:path}",
         tags=["artifacts"],
     )
-    async def get_report_artifact(report_id: str, artifact_name: str) -> FileResponse:
-        record = await store.get_report_record(report_id)
+    async def get_report_artifact(
+        report_id: str,
+        artifact_name: str,
+        tenant_id: str = Depends(resolve_tenant_id),
+    ) -> FileResponse:
+        record = await store.get_report_record(report_id, tenant_id=tenant_id)
         if record is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -249,23 +365,45 @@ def create_app(
             content_disposition_type=disposition,
         )
 
-    assets_dir = resolved_dashboard_dir / "assets"
+    assets_dir = resolved_frontend_dir / "assets"
     if assets_dir.is_dir():
         application.mount(
             "/assets",
             StaticFiles(directory=str(assets_dir)),
-            name="dashboard-assets",
+            name="frontend-assets",
         )
 
-    @application.get("/", include_in_schema=False)
-    async def serve_dashboard_index() -> FileResponse:
-        index_path = resolved_dashboard_dir / "index.html"
+    def _serve_spa_index() -> FileResponse:
+        index_path = resolved_frontend_dir / "index.html"
         if not index_path.is_file():
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Dashboard index.html não encontrado.",
+                detail=(
+                    "Build de produção do frontend (frontend/dist/index.html) não encontrado. "
+                    "Execute 'npm run build' em frontend/."
+                ),
             )
         return FileResponse(index_path, media_type="text/html; charset=utf-8")
+
+    @application.get("/", include_in_schema=False)
+    async def serve_spa_root() -> FileResponse:
+        return _serve_spa_index()
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa_fallback(full_path: str) -> FileResponse:
+        trimmed = full_path.lstrip("/")
+        first_segment = trimmed.split("/", 1)[0].lower() if trimmed else ""
+        if (
+            first_segment in _RESERVED_API_PREFIXES
+            or ".." in trimmed
+            or "\\" in trimmed
+            or "\x00" in trimmed
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Recurso não encontrado.",
+            )
+        return _serve_spa_index()
 
     return application
 

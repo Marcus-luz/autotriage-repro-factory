@@ -1,4 +1,4 @@
-"""Automated unit and Playwright E2E tests for Phase 5 FastAPI backend and Dashboard."""
+"""Automated unit and Playwright E2E tests for FastAPI backend and React SaaS SPA."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _write_demo_artifacts(
 
     md_path = reports_dir / f"{report_id}.md"
     md_path.write_text(
-        f"# Triage Report — {report_id}\n\n"
+        f"# Triage Report: {report_id}\n\n"
         "- **Status:** `CONFIRMED`\n"
         "- **Summary:** Bug HTTP 500 na busca por `%` reproduzido com sucesso.\n",
         encoding="utf-8",
@@ -160,7 +160,16 @@ def test_create_report_request_normalizes_blank_target_url_and_validates_scheme(
         CreateReportRequest(raw_report="Bug", target_url="ftp://127.0.0.1:3000")
 
 
-def test_health_and_presets_endpoints_and_dashboard_root(tmp_path: Path) -> None:
+def test_health_and_presets_endpoints_and_spa_routing(tmp_path: Path) -> None:
+    frontend_dist = REPO_ROOT / "frontend" / "dist"
+    assert (frontend_dist / "index.html").is_file(), (
+        "frontend/dist/index.html ausente. Execute 'npm run build' em frontend/."
+    )
+    assets_dir = frontend_dist / "assets"
+    built_js = sorted(p.name for p in assets_dir.glob("*.js"))
+    built_css = sorted(p.name for p in assets_dir.glob("*.css"))
+    assert built_js and built_css
+
     app = create_app(
         db_path=tmp_path / "factory_api.db",
         reports_dir=tmp_path / "reports",
@@ -203,14 +212,49 @@ def test_health_and_presets_endpoints_and_dashboard_root(tmp_path: Path) -> None
                 assert preset["expected_behavior"]
                 assert preset["target_route"].startswith("/")
 
-            index_resp = await client.get("/")
-            assert index_resp.status_code == 200
-            assert 'rel="icon" href="data:,"' in index_resp.text
+            # Root and client-side SPA routes must serve frontend/dist/index.html.
+            for spa_route in (
+                "/",
+                "/app",
+                "/app/new",
+                "/app/runs/REP-DEMO-01",
+                "/app/evals",
+                "/app/governance",
+            ):
+                spa_resp = await client.get(spa_route)
+                assert spa_resp.status_code == 200, f"SPA route failed: {spa_route}"
+                assert "text/html" in spa_resp.headers["content-type"]
+                assert '<div id="root"></div>' in spa_resp.text
+                assert 'rel="icon"' in spa_resp.text
 
-            js_resp = await client.get("/assets/app.js")
-            css_resp = await client.get("/assets/styles.css")
+            # Built Vite assets must be served from /assets/*.
+            js_resp = await client.get(f"/assets/{built_js[0]}")
+            css_resp = await client.get(f"/assets/{built_css[0]}")
             assert js_resp.status_code == 200
             assert css_resp.status_code == 200
+
+            # SPA fallback MUST NEVER hijack /api/*, /assets/*, /docs, /redoc, or /openapi.json.
+            for missing_api in (
+                "/api/v1/does-not-exist",
+                "/api/unknown",
+                "/health/invalid",
+                "/assets/nonexistent-bundle.js",
+            ):
+                missing_resp = await client.get(missing_api)
+                assert missing_resp.status_code == 404, (
+                    f"Expected 404 for {missing_api}, got {missing_resp.status_code}"
+                )
+                assert '<div id="root"></div>' not in missing_resp.text
+                if missing_api.startswith("/api/"):
+                    assert "application/json" in missing_resp.headers["content-type"]
+
+            docs_resp = await client.get("/docs")
+            assert docs_resp.status_code == 200
+            assert "swagger-ui" in docs_resp.text.lower()
+
+            openapi_resp = await client.get("/openapi.json")
+            assert openapi_resp.status_code == 200
+            assert "openapi" in openapi_resp.json()
 
     asyncio.run(_exercise())
 
@@ -1126,12 +1170,15 @@ def test_dashboard_e2e_preset_submission_polling_and_evidence_rendering(
     live_factory_api_url: str,
 ) -> None:
     console_errors: list[str] = []
+    recharts_warnings: list[str] = []
     page_errors: list[str] = []
     http_errors: list[str] = []
 
     def _on_console(msg: ConsoleMessage) -> None:
         if msg.type == "error":
             console_errors.append(msg.text)
+        elif msg.type == "warning" and "width(" in msg.text and "height(" in msg.text:
+            recharts_warnings.append(msg.text)
 
     def _on_pageerror(err: Exception) -> None:
         page_errors.append(str(err))
@@ -1144,53 +1191,101 @@ def test_dashboard_e2e_preset_submission_polling_and_evidence_rendering(
     page.on("pageerror", _on_pageerror)
     page.on("response", _on_response)
 
-    page.goto(f"{live_factory_api_url}/?poll_ms=200")
+    # 1. Landing Page (/) served by FastAPI from frontend/dist/
+    page.goto(f"{live_factory_api_url}/", wait_until="networkidle")
+    expect(
+        page.get_by_role("heading", name=re.compile(r"Transforme relatos vagos de bugs"))
+    ).to_be_visible()
+    expect(page.get_by_text("API LIVE", exact=False)).to_be_visible()
 
-    expect(page.get_by_role("heading", name="AutoTriage & Repro Factory")).to_be_visible()
-    expect(page.locator("#health-status")).to_have_text("ONLINE")
-    expect(page.locator(".preset-card")).to_have_count(5)
+    # 2. Navigate to Application Plane Overview (/app)
+    page.get_by_role("link", name="Explorar Demo Interativa").click()
+    expect(page).to_have_url(re.compile(r"/app$"))
+    expect(page.get_by_role("heading", name="Acme E-commerce")).to_be_visible()
 
-    # Select Preset 2 (Bug 2 - '%' HTTP 500) and verify textarea auto-populates.
-    preset2_btn = page.locator('.preset-card[data-preset-id="bug2-search-percent-500"]')
+    # 3. Navigate to New Investigation (/app/new) and select Preset 2
+    page.get_by_role("link", name="Nova Investigação").first.click()
+    expect(page).to_have_url(re.compile(r"/app/new$"))
+    expect(page.locator('[data-testid^="preset-card-"]')).to_have_count(5)
+
+    preset2_btn = page.get_by_test_id("preset-card-bug2-search-percent-500")
     preset2_btn.click()
     expect(preset2_btn).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_label("Relato de Bug")).to_have_value(re.compile(r"%"))
 
-    # Submit to the factory and wait for automatic polling to render terminal CONFIRMED verdict.
-    page.get_by_role("button", name="Enviar para a Fábrica").click()
+    # Submit and follow automatic redirect to Investigation Room (/app/runs/:id)
+    page.get_by_test_id("submit-investigation-btn").click()
+    expect(page).to_have_url(re.compile(r"/app/runs/REP-"))
+    created_report_id = page.url.rstrip("/").split("/")[-1]
 
-    expect(page.locator("#current-status-badge")).to_have_text("CONFIRMED", timeout=10000)
-    expect(page.locator("#verdict-card")).to_have_attribute("data-verdict-status", "CONFIRMED")
-    expect(page.locator("#verdict-title")).to_contain_text("CONFIRMED")
-    expect(page.locator("#hard-limit-badge")).to_have_text("1 / 4")
-    expect(page.locator("#tokens-total")).to_contain_text("450")
+    # 4. Wait for polling to reach terminal CONFIRMED verdict
+    expect(page.get_by_text("Veredito: Bug Confirmado com Prova Reproduzível")).to_be_visible(
+        timeout=15000
+    )
+    expect(page.get_by_test_id("decision-hard-limit")).to_have_text("1 / 4")
 
-    # Verify all 5 stepper stages reached completed state.
     for step_key in ("triage", "repro", "test_writer", "qa_judge", "verdict"):
-        expect(page.locator(f'.step-item[data-step="{step_key}"]')).to_have_attribute(
-            "data-step-state",
+        expect(page.get_by_test_id(f"stepper-stage-{step_key}")).to_have_attribute(
+            "data-stage-state",
             "completed",
         )
 
-    # Verify evidence previews (.py, .md, screenshot) and download links (trace.zip, .webm, .json).
-    expect(page.locator("#code-test-spec")).to_contain_text(
+    # Verify Code (.py), Visual Evidence (blob screenshot + download buttons), Markdown, Audit
+    page.get_by_role("tab", name="Código de Teste (.py)").click()
+    expect(page.get_by_test_id("spec-code-viewer")).to_contain_text(
         "def test_bug2_percent_search_returns_500"
     )
-    expect(page.locator("#code-report-md")).to_contain_text("# Triage Report")
-    expect(page.locator("#evidence-screenshot")).to_be_visible()
-    expect(page.locator('#artifact-downloads a[data-artifact-kind="trace"]')).to_contain_text(
-        "trace.zip"
-    )
-    expect(page.locator('#artifact-downloads a[data-artifact-kind="video"]')).to_contain_text(
-        ".webm"
-    )
-    expect(page.locator('#artifact-downloads a[data-artifact-kind="report_json"]')).to_contain_text(
-        ".json"
-    )
 
-    # Verify execution appears in Recent History list.
-    expect(page.locator("#history-list .history-btn")).to_have_count(1)
+    page.get_by_role("tab", name="Evidências Visuais").click()
+    screenshot_img = page.get_by_test_id("evidence-screenshot-img")
+    expect(screenshot_img).to_be_visible(timeout=10000)
+    expect(screenshot_img).to_have_attribute("src", re.compile(r"^blob:"))
+    page.wait_for_function(
+        "() => { const img = document.querySelector('[data-testid=\"evidence-screenshot-img\"]');"
+        " return Boolean(img && img.complete && img.naturalWidth > 0); }"
+    )
+    expect(page.get_by_role("button", name=re.compile(r"trace\.zip"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile(r"Manifesto JSON"))).to_be_visible()
+
+    page.get_by_role("tab", name="Relatório (.md)").click()
+    expect(page.get_by_test_id("markdown-report-viewer")).to_contain_text("Triage Report")
+
+    page.get_by_role("tab", name=re.compile(r"Trilha de Auditoria")).click()
+    expect(page.get_by_text("Trilha Cronológica de Execução")).to_be_visible()
+
+    # 5. Control Plane: Benchmarks (/app/evals)
+    page.get_by_role("link", name="Benchmarks").click()
+    expect(page).to_have_url(re.compile(r"/app/evals$"))
+    expect(page.get_by_role("heading", name="Benchmarks e Qualidade")).to_be_visible()
+    expect(page.get_by_test_id("eval-kpi-accuracy")).to_have_text("100%")
+    expect(page.get_by_test_id("eval-kpi-false-positives")).to_have_text("0%")
+    expect(page.locator('[data-testid="evals-accuracy-chart"] svg').first).to_be_visible()
+    expect(page.locator('[data-testid="evals-efficiency-chart"] svg').first).to_be_visible()
+    expect(page.locator('[data-testid^="eval-scenario-row-"]')).to_have_count(14)
+
+    page.get_by_test_id("eval-filter-cat-duplicate").click()
+    expect(page.locator('[data-testid^="eval-scenario-row-"]')).to_have_count(3)
+
+    # 6. Control Plane: Governança (/app/governance) + deep-route reload check
+    page.get_by_role("navigation").get_by_role("link", name="Governança").click()
+    expect(page).to_have_url(re.compile(r"/app/governance$"))
+    expect(page.get_by_role("heading", name="Governança e Controle Global")).to_be_visible()
+    expect(page.get_by_test_id("gov-kpi-free-tier-cost")).to_have_text("$0.00")
+    expect(page.locator('[data-testid="governance-tenant-chart"] svg').first).to_be_visible()
+    for tenant_slug in ("default", "fintech-sandbox", "demo-qa"):
+        expect(page.get_by_test_id(f"gov-tenant-row-{tenant_slug}")).to_be_visible()
+    expect(page.get_by_test_id("governance-policies-grid")).to_contain_text("STRICT_MSGPACK")
+    expect(page.get_by_test_id("governance-policies-grid")).to_contain_text("sandbox-net")
+    expect(page.get_by_test_id("governance-enterprise-matrix")).to_contain_text(
+        "SSO SAML 2.0 / OIDC"
+    )
+    expect(page.get_by_test_id(f"audit-report-link-{created_report_id}")).to_be_visible()
+
+    # Verify FastAPI SPA fallback serves deep route directly on full page reload
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_role("heading", name="Governança e Controle Global")).to_be_visible()
 
     assert not page_errors, f"Uncaught JS page errors: {page_errors}"
     assert not console_errors, f"Browser console errors: {console_errors}"
+    assert not recharts_warnings, f"Recharts sizing warnings: {recharts_warnings}"
     assert not http_errors, f"Unexpected HTTP >=400 responses: {http_errors}"

@@ -650,10 +650,19 @@ def test_docker_compose_dockerignore_and_ci_workflow_enforce_phase4_contract() -
         ".venv/",
         ".git/",
         "*.db",
+        "frontend/node_modules/",
+        "frontend/dist/",
         "e2e/.scratch/*",
         "!e2e/.scratch/.gitkeep",
     }:
         assert required_ignore in dockerignore_lines
+
+    dockerfile_text = (REPO_ROOT / "docker" / "Dockerfile.factory-runner").read_text(
+        encoding="utf-8"
+    )
+    assert "FROM node:22-slim AS frontend-builder" in dockerfile_text
+    assert "COPY --from=frontend-builder /frontend/dist /app/frontend/dist" in dockerfile_text
+    assert "USER factory" in dockerfile_text
 
     compose_data = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     services = compose_data["services"]
@@ -681,7 +690,7 @@ def test_docker_compose_dockerignore_and_ci_workflow_enforce_phase4_contract() -
     assert "./data/reports:/app/data/reports" in runner["volumes"]
     assert "./e2e/.scratch:/app/e2e/.scratch" in runner["volumes"]
 
-    # CI workflow defines both required jobs without LLM key dependencies.
+    # CI workflow defines both required jobs without LLM key dependencies and builds frontend SPA.
     ci_data = yaml.safe_load(
         (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     )
@@ -689,3 +698,8 @@ def test_docker_compose_dockerignore_and_ci_workflow_enforce_phase4_contract() -
     assert "main" in triggers["push"]["branches"]
     assert "main" in triggers["pull_request"]["branches"]
     assert {"quality-and-unit", "e2e-sandbox"}.issubset(ci_data["jobs"].keys())
+    for job_name in ("quality-and-unit", "e2e-sandbox"):
+        step_runs = " ".join(
+            str(step.get("run", "")) for step in ci_data["jobs"][job_name].get("steps", [])
+        )
+        assert "npm ci && npm run build" in step_runs

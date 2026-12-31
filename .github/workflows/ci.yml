@@ -1,4 +1,4 @@
-name: CI — Quality, Unit & E2E Sandbox
+name: "CI: Quality, Unit & E2E Sandbox"
 
 on:
   push:
@@ -22,6 +22,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend SPA
+        working-directory: frontend
+        run: npm ci && npm run build
 
       - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@v5
@@ -54,6 +65,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend SPA for E2E
+        working-directory: frontend
+        run: npm ci && npm run build
 
       - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@v5

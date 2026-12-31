@@ -1,15 +1,16 @@
 # AutoTriage & Repro Factory
 
-[![CI — Quality, Unit & E2E Sandbox](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml)
+[![CI: Quality, Unit & E2E Sandbox](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
 ![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C)
 ![FastMCP](https://img.shields.io/badge/FastMCP-MCP%20Tools-6366F1)
 ![Playwright](https://img.shields.io/badge/Playwright-Chromium%20Sandbox-2EAD33?logo=playwright&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Compose%20Sandbox-2496ED?logo=docker&logoColor=white)
-![Cost](https://img.shields.io/badge/Custo%20Alvo-100%25%20Free%20Tier%20(R%24%200%2C00)-10B981)
+![Docker](https://img.shields.io/badge/Docker-Multi--Stage%20Sandbox-2496ED?logo=docker&logoColor=white)
+![Cost](https://img.shields.io/badge/Custo%20Alvo-100%25%20Free%20Tier%20(US%24%200.00)-10B981)
 
-> **Fábrica multiagente de triagem e reprodução determinística de bugs E2E — sem alucinações, sem Vision LLM caro e 100% em Free Tier.**
+> **Plataforma SaaS multiagente de triagem e reprodução determinística de bugs E2E: sem alucinações, sem Vision LLM caro e 100% em Free Tier.**
 
 ---
 
@@ -18,18 +19,30 @@
 Equipes de engenharia desperdiçam horas semanais triando relatos incompletos, vagos ou duplicados ("não funciona", "o botão sumiu"). Por outro lado, pipelines ingênuos com agentes autônomos costumam sofrer de três falhas críticas:
 
 1. **Custo descontrolado:** enviar screenshots em base64 a cada clique para modelos multimodais caros ou entrar em loops infinitos de tentativas.
-2. **Falsos positivos (alucinação):** o mesmo agente que explorou a tela "se convence" de que encontrou um bug sem prova executável.
+2. **Falsos positivos (alucinação):** o mesmo agente que explorou a tela se convence de que encontrou um bug sem prova executável.
 3. **Insegurança operacional:** código gerado por IA rodando sem limites, sobrescrevendo testes principais ou vazando arquivos fora do sandbox.
 
-O **AutoTriage & Repro Factory** resolve esse fluxo ponta a ponta transformando relatos brutos em **dossiês verificados com evidência reproduzível** — teste automatizado `pytest-playwright` falhando em `e2e/.scratch/`, `trace.zip`, vídeo `.webm`, screenshot da falha e relatório estruturado em JSON/Markdown — ou encerrando cedo como `DUPLICATE` / `NEEDS_HUMAN_TRIAGE` sob travas determinísticas.
+O **AutoTriage & Repro Factory** resolve esse fluxo ponta a ponta transformando relatos brutos em **dossiês verificados com evidência reproduzível**: teste automatizado `pytest-playwright` falhando em `e2e/.scratch/`, `trace.zip`, vídeo `.webm`, screenshot da falha e relatório estruturado em JSON/Markdown. Quando um relato é duplicado ou não reproduzível, a fábrica encerra cedo como `DUPLICATE` ou escala com segurança para `NEEDS_HUMAN_TRIAGE` sob travas determinísticas.
 
 ---
 
-## Console de Observabilidade (Dashboard)
+## Experiência SaaS: Landing Page, Application Plane e Control Plane
 
-![Console de Observabilidade — AutoTriage & Repro Factory](docs/assets/dashboard-preview.png)
+A aplicação entrega uma SPA React 19 + TypeScript + Tailwind v4 compilada em `frontend/dist/` e servida diretamente pelo FastAPI em `http://127.0.0.1:8000` (com fallback seguro para rotas de cliente e isolamento estrito de `/api/*`):
 
-*Captura gerada de forma reprodutível via Playwright ([`scripts/capture_dashboard_preview.py`](scripts/capture_dashboard_preview.py)) sobre o Dashboard servido pela própria API FastAPI em `http://127.0.0.1:8000`.*
+- **Landing Page (`/`):** proposta de valor, demonstração interativa de evidências, prova empírica carregada ao vivo de `/api/v1/evals/latest`, visão arquitetural e tiers SaaS demonstráveis.
+- **Application Plane (`/app`, `/app/new`, `/app/runs/:id`):** alternador de workspaces multi-tenant (`Acme E-commerce`, `PampaPay Fintech`, `Demo QA Lab`) com isolamento por header `X-Tenant-ID`, disparo com 5 cenários canônicos do PDD, stepper horizontal em tempo real e sala de investigação com syntax highlighting Python, evidências visuais carregadas via Blob autenticado, relatório Markdown e trilha cronológica.
+- **Control Plane (`/app/evals`, `/app/governance`):** painel interativo de benchmarks com gráficos Recharts e matriz filtrável dos 14 cenários, atribuição de uso e custos por tenant (`$0.00` em Free Tier + estimativa transparente de referência em tier pago), políticas ativas de segurança, matriz de prontidão Enterprise e trilha de auditoria global com navegação direta para o tenant de cada execução.
+
+### Landing Page SaaS (`/`)
+
+![Landing Page SaaS: AutoTriage & Repro Factory](docs/assets/landing-preview.png)
+
+### Sala de Investigação e Evidências (`/app/runs/:id`)
+
+![Sala de Investigação com Evidências: AutoTriage & Repro Factory](docs/assets/dashboard-preview.png)
+
+*Capturas geradas de forma reprodutível via Playwright ([`scripts/capture_dashboard_preview.py`](scripts/capture_dashboard_preview.py)) sobre a SPA React servida pela própria API FastAPI em `http://127.0.0.1:8000`.*
 
 ---
 
@@ -37,7 +50,7 @@ O **AutoTriage & Repro Factory** resolve esse fluxo ponta a ponta transformando 
 
 ```mermaid
 flowchart LR
-    UI["Dashboard UI (HTML/JS em /)"] -->|"POST /api/v1/reports (202 Accepted)"| API["FastAPI + ReportStore (Semaphore 1)"]
+    SPA["SPA React 19 em frontend/dist/ (Landing, App Plane, Control Plane)"] -->|"REST v1 + X-Tenant-ID (202 Accepted)"| API["FastAPI Multi-Tenant + ReportStore (Semaphore 1)"]
     API -->|"astream + thread_id"| LG["LangGraph StateGraph (AsyncSqliteSaver Strict Msgpack)"]
 
     subgraph Agents["Pipeline Multiagente (Groq <-> Gemini Flash Free Tier)"]
@@ -63,7 +76,7 @@ flowchart LR
     J -->|"RETRY e attempt_count < 4"| R
     J -->|"CONFIRMED / ESCALATE ou Hard Limit >= 4"| P
     P -->|"publish_triage_report"| FMCP
-    P -->|"JSON + Markdown + Artefatos"| API
+    P -->|"JSON + Markdown + Artefatos + Auditoria"| API
 ```
 
 ---
@@ -72,20 +85,21 @@ flowchart LR
 
 | Pilar | Implementação | Garantia Prática |
 | :--- | :--- | :--- |
+| **Multi-tenancy com `X-Tenant-ID`** | [`api/main.py`](api/main.py) + [`api/store.py`](api/store.py) | Modelo Pool com workspaces seed (`default`, `fintech-sandbox`, `demo-qa`), segregação em listagem, detalhe e download de artefatos, retornando `HTTP 404` em tentativas cross-tenant e `HTTP 400` para slugs inválidos. |
 | **Context Isolation no QA Judge** | [`orchestrator/agents/qa_judge.py`](orchestrator/agents/qa_judge.py) (`QAJudgeEvidence`) | O juiz **nunca** recebe o *chain-of-thought*, `triage.hypothesis` nem o histórico `attempts` do `Repro Agent`; audita somente `raw_report`, código `.py` e saída/artefatos reais do sandbox. Um guardrail determinístico bloqueia `CONFIRMED` quando `exit_code == 0` ou `timed_out == True`. |
-| **Hard Limit Determinístico (`<= 4`)** | [`orchestrator/graph.py`](orchestrator/graph.py) (`route_after_qa_judge`) | O ciclo `Repro → Test Writer → QA Judge` é interrompido obrigatoriamente quando `attempt_count >= MAX_REPRO_ATTEMPTS` (`4`), escalando o ticket para `NEEDS_HUMAN_TRIAGE` e impedindo loops infinitos de tokens. |
+| **Hard Limit Determinístico (`<= 4`)** | [`orchestrator/graph.py`](orchestrator/graph.py) (`route_after_qa_judge`) | O ciclo `Repro -> Test Writer -> QA Judge` é interrompido obrigatoriamente quando `attempt_count >= MAX_REPRO_ATTEMPTS` (`4`), escalando o ticket para `NEEDS_HUMAN_TRIAGE` e impedindo loops infinitos de tokens. |
 | **Accessibility Snapshots sem Vision LLM** | [`orchestrator/agents/repro.py`](orchestrator/agents/repro.py) + [`mcp-servers/playwright_mcp.py`](mcp-servers/playwright_mcp.py) | A exploração de tela usa exclusivamente árvores textuais de acessibilidade do `@playwright/mcp` (`browser_snapshot`), sem enviar screenshots em base64 para o LLM. |
 | **Early Exit em Duplicatas** | [`orchestrator/graph.py`](orchestrator/graph.py) (`route_after_triage`) + [`mcp-servers/triage_tools_mcp.py`](mcp-servers/triage_tools_mcp.py) | Quando o `Triage Agent` detecta duplicata no backlog via FastMCP (`is_duplicate == True`), o grafo encerra imediatamente como `DUPLICATE` com **0 sessões de navegador**. |
 | **Resiliência 100% Free Tier (HTTP 429)** | [`orchestrator/llm_factory.py`](orchestrator/llm_factory.py) (`ResilientLLMRouter`) | Fallback automático entre **Groq** (`llama-3.3-70b-versatile`) e **Google AI Studio / Gemini Flash** (`gemini-2.5-flash`) com respeito a `Retry-After`, backoff exponencial e jitter em erros 429/503. |
 | **Strict Msgpack no Checkpointer** | [`orchestrator/graph.py`](orchestrator/graph.py) (`build_checkpoint_serializer`) | `AsyncSqliteSaver` configurado com `JsonPlusSerializer(pickle_fallback=False, allowed_msgpack_modules=...)` restrito apenas aos 5 contratos Pydantic do projeto (`LANGGRAPH_STRICT_MSGPACK=true`), bloqueando desserialização arbitrária. |
-| **Defesa contra Path Traversal & Isolamento** | [`api/main.py`](api/main.py), [`api/artifacts.py`](api/artifacts.py) e [`mcp-servers/triage_tools_mcp.py`](mcp-servers/triage_tools_mcp.py) | Escrita de specs confinada a `e2e/.scratch/test_*.py` com rotação segura preservando `.gitkeep`. Downloads de artefatos aplicam defesa em profundidade (middleware `raw_path`, bloqueio de `..`/`%2e%2e`/dotfiles/symlinks, verificação `is_relative_to` e posse estrita por `report_id`). |
-| **Rede Interna Docker & Serialização** | [`docker-compose.yml`](docker-compose.yml) + [`api/runner.py`](api/runner.py) | `target-app-backend` e `target-app-frontend` ficam isolados em `sandbox-net` (`internal: true`, sem portas no host). Apenas `factory-api` expõe `:8000` e serializa execuções com `asyncio.Semaphore(1)` para resets determinísticos do SQLite sem *race conditions*. |
+| **Defesa contra Path Traversal & Roteamento SPA** | [`api/main.py`](api/main.py), [`api/artifacts.py`](api/artifacts.py) e [`mcp-servers/triage_tools_mcp.py`](mcp-servers/triage_tools_mcp.py) | Middleware ASGI sobre `raw_path` bloqueia `..`, `%2e%2e`, dotfiles e symlinks com `HTTP 403`. O fallback da SPA nunca intercepta `/api/*`, `/health`, `/docs`, `/redoc`, `/openapi.json` ou `/assets/*`. |
+| **Rede Interna Docker & Multi-stage Build** | [`docker-compose.yml`](docker-compose.yml) + [`docker/Dockerfile.factory-runner`](docker/Dockerfile.factory-runner) | `target-app-backend` e `target-app-frontend` ficam isolados em `sandbox-net` (`internal: true`, sem portas no host). O Dockerfile compila `frontend/dist` no estágio `node:22-slim` e executa a API como usuário não-root `factory` com `asyncio.Semaphore(1)`. |
 
 ---
 
 ## Benchmark & Métricas (`evals/`)
 
-A suíte em [`evals/`](evals/) contém **14 cenários estruturados** ([`evals/dataset.json`](evals/dataset.json)) distribuídos em 4 categorias: bugs reais semeados na `target-app` (incluindo variações realistas de redação), tickets duplicados contra o backlog, relatos falsos sobre fluxos saudáveis (alvo: **0% de falsos positivos**) e relatos vagos/ambíguos para validar o Hard Limit.
+A suíte em [`evals/`](evals/) contém **14 cenários estruturados** ([`evals/dataset.json`](evals/dataset.json)) distribuídos em 4 categorias: bugs reais semeados na `target-app` (incluindo variações realistas de redação), tickets duplicados contra o backlog, relatos falsos sobre fluxos saudáveis (alvo: **0% de falsos positivos**) e relatos vagos/ambíguos para validar o Hard Limit. Os mesmos dados alimentam em tempo real a Landing Page (`/`) e o painel `/app/evals`.
 
 ### Resultados do Modo Determinístico (`--mode mock`)
 
@@ -105,7 +119,7 @@ A suíte em [`evals/`](evals/) contém **14 cenários estruturados** ([`evals/da
 ### Como Reproduzir o Benchmark (`mock` e `live`)
 
 ```powershell
-# 1. Modo determinístico (CI / desenvolvimento — sem chaves de API, sem poluir o repo)
+# 1. Modo determinístico (CI / desenvolvimento: sem chaves de API, sem poluir o repo)
 uv run python -m evals.run_evals --mode mock
 
 # 2. Modo LIVE contra a target-app em execução + Groq / Gemini Flash configurados no .env
@@ -131,50 +145,54 @@ Copy-Item .env.example .env
 # Edite .env e informe GROQ_API_KEY e/ou GEMINI_API_KEY
 ```
 
-### Caminho 1 — Via Docker Compose (Recomendado)
+### Caminho 1: Via Docker Compose (Recomendado)
 
-Sobe `target-app-backend`, `target-app-frontend` (isolados na rede interna `sandbox-net`) e `factory-api` (API + Dashboard na porta `8000`):
+Sobe `target-app-backend`, `target-app-frontend` (isolados na rede interna `sandbox-net`) e `factory-api` (API + SPA React compilada automaticamente via build multi-stage na porta `8000`):
 
 ```powershell
 docker compose up --build factory-api
 ```
 
-Acesse **`http://127.0.0.1:8000`** para abrir o Console de Observabilidade (ou `http://127.0.0.1:8000/docs` para a OpenAPI). Para encerrar:
+Acesse **`http://127.0.0.1:8000`** para abrir a Landing Page, **`http://127.0.0.1:8000/app`** para o Application Plane, **`http://127.0.0.1:8000/app/evals`** ou **`/app/governance`** para o Control Plane, e **`http://127.0.0.1:8000/docs`** para a OpenAPI. Para encerrar:
 
 ```powershell
 docker compose down
 ```
 
-### Caminho 2 — Execução Local com `uv`
+### Caminho 2: Execução Local com `uv` e Node 22
 
-Pré-requisitos: Python 3.11+ (`3.12` recomendado), [`uv`](https://docs.astral.sh/uv/) e Node.js 20+ (para `npx @playwright/mcp@latest`).
+Pré-requisitos: Python 3.11+ (`3.12` recomendado), [`uv`](https://docs.astral.sh/uv/) e Node.js 22+ (para o build da SPA React e `npx @playwright/mcp@latest`).
 
 ```powershell
-# 1. Sincronizar dependências e instalar Chromium headless do Playwright
+# 1. Sincronizar dependências Python e instalar Chromium headless do Playwright
 uv sync
 uv run playwright install chromium
+
+# 2. Compilar o bundle de produção da SPA React (servido automaticamente pelo FastAPI)
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
 Em terminais separados:
 
 ```powershell
-# Terminal 1 — Reset do banco SQLite + Back-end da target-app (porta 8001)
+# Terminal 1: Reset do banco SQLite + Back-end da target-app (porta 8001)
 uv run python target-app/backend/reset_seed.py
 uv run uvicorn main:app --app-dir target-app/backend --host 127.0.0.1 --port 8001
 ```
 
 ```powershell
-# Terminal 2 — Front-end SPA da target-app (porta 3000)
+# Terminal 2: Front-end SPA da target-app (porta 3000)
 uv run python target-app/frontend/serve.py
 ```
 
 ```powershell
-# Terminal 3 — API FastAPI + Dashboard da Fábrica (porta 8000)
+# Terminal 3: API FastAPI + SPA React unificados (porta 8000)
 $env:TARGET_APP_URL = "http://127.0.0.1:3000"
 uv run uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Acesse **`http://127.0.0.1:8000`** no navegador ou dispare diretamente via CLI:
+Para desenvolvimento frontend com Hot Reload, rode `npm --prefix frontend run dev` em `http://127.0.0.1:5173` (proxy automático para `:8000`). Também é possível disparar execuções diretamente via CLI:
 
 ```powershell
 uv run python -m orchestrator.cli --report "Ao buscar '%' em /products a vitrine retorna HTTP 500."
@@ -183,8 +201,9 @@ uv run python -m orchestrator.cli --report "Ao buscar '%' em /products a vitrine
 ### Qualidade, Testes e Validação Local
 
 ```powershell
-uv run ruff check .
-uv run ruff format --check .
+npm --prefix frontend run build                  # Typecheck + build Vite de produção
+uv run ruff check .                              # Lint Python
+uv run ruff format --check .                     # Formatação Python
 uv run pytest -m "not e2e and not live_llm" -v   # Suíte unitária rápida (sem browser / LLM)
 uv run pytest -v                                 # Suíte completa (unitários + E2E Playwright)
 docker compose config --quiet                    # Validação da topologia Docker Compose
@@ -196,22 +215,22 @@ docker compose config --quiet                    # Validação da topologia Dock
 
 ```text
 autotriage-repro-factory/
-├── .github/workflows/ci.yml        # Pipeline CI (Ruff + Unitários + E2E Sandbox Chromium)
+├── .github/workflows/ci.yml        # Pipeline CI (Build SPA Node 22 + Ruff + Unitários + E2E Sandbox)
 ├── AGENTS.md                       # Diretrizes globais e contratos anti-alucinação
 ├── README.md                       # Este documento executivo
 ├── docker-compose.yml              # Topologia isolada (sandbox-net internal + factory-api)
-├── docker/                         # Dockerfiles da target-app e do factory-runner/api
-├── api/                            # API FastAPI assíncrona (202 Accepted, presets, artefatos)
-├── dashboard/                      # Console de Observabilidade (HTML/CSS/JS sem build step)
+├── docker/                         # Dockerfiles (multi-stage frontend-builder + factory-runner/api)
+├── api/                            # API FastAPI multi-tenant (X-Tenant-ID, Control Plane, entrega SPA)
+├── frontend/                       # SPA React 19 + Vite + Tailwind v4 + Recharts (Landing, App, Control Plane)
 ├── orchestrator/                   # Grafo LangGraph, roteador LLM 429-fallback e 4 agentes
 │   └── agents/                     # triage.py, repro.py, test_writer.py, qa_judge.py
 ├── mcp-servers/                    # Servidor FastMCP (triage_tools_mcp.py) e wrapper Playwright MCP
 ├── target-app/                     # Mini E-Commerce autocontido com cenários semeados + reset_seed.py
 ├── evals/                          # Dataset (14 cenários), CLI mock/live e resultados (latest.json/.md)
-├── scripts/                        # Utilitários reprodutíveis (ex.: captura do preview do Dashboard)
-├── docs/                           # PDD oficial e ativos visuais (docs/assets/dashboard-preview.png)
+├── scripts/                        # Utilitários reprodutíveis (captura de previews em docs/assets/)
+├── docs/                           # PDD oficial e ativos visuais (landing-preview.png, dashboard-preview.png)
 ├── e2e/.scratch/                   # Sandbox descartável para specs .py e artefatos Playwright
-└── tests/                          # Suíte Pytest (fundação, target-app, MCP, orquestrador, API, evals)
+└── tests/                          # Suíte Pytest (fundação, target-app, MCP, orquestrador, API, SaaS, evals)
 ```
 
 ---
@@ -220,6 +239,6 @@ autotriage-repro-factory/
 
 - **[`docs/PDD.md`](docs/PDD.md):** Blueprint oficial do produto, contratos Pydantic v2, cenários semeados e roadmap incremental.
 - **[`AGENTS.md`](AGENTS.md):** Regras inegociáveis de arquitetura, governança de custo e manutenção orientada a causa raiz.
-- **[`api/README.md`](api/README.md):** Guia detalhado da API assíncrona, endpoints REST v1, variáveis de ambiente e blindagem de artefatos.
+- **[`api/README.md`](api/README.md):** Guia detalhado da API multi-tenant, header `X-Tenant-ID`, endpoints do Control Plane e entrega da SPA.
 - **[`target-app/README.md`](target-app/README.md):** Guia do Mini E-Commerce alvo, rotas acessíveis e mapa dos bugs semeados.
 - **[`evals/results/latest.md`](evals/results/latest.md):** Relatório detalhado da última execução do benchmark por categoria e por cenário.
