@@ -10,6 +10,17 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "react-router-dom"],
+          "vendor-markdown": ["react-markdown", "remark-gfm"],
+          "vendor-syntax": ["highlight.js/lib/core", "highlight.js/lib/languages/python"],
+        },
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     port: 5173,

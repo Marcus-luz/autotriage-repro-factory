@@ -81,3 +81,59 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Editorial highlight.js syntax tokens (Light & Dark Graphite) */
+.code-syntax .hljs-keyword,
+.code-syntax .hljs-built_in,
+.code-syntax .hljs-literal {
+  color: #4f46e5;
+  font-weight: 500;
+}
+
+.code-syntax .hljs-string,
+.code-syntax .hljs-regexp {
+  color: #047857;
+}
+
+.code-syntax .hljs-title,
+.code-syntax .hljs-function .hljs-title {
+  color: #7c3aed;
+  font-weight: 500;
+}
+
+.code-syntax .hljs-number,
+.code-syntax .hljs-attr,
+.code-syntax .hljs-meta {
+  color: #b45309;
+}
+
+.code-syntax .hljs-comment {
+  color: #71717a;
+  font-style: italic;
+}
+
+.dark .code-syntax .hljs-keyword,
+.dark .code-syntax .hljs-built_in,
+.dark .code-syntax .hljs-literal {
+  color: #818cf8;
+}
+
+.dark .code-syntax .hljs-string,
+.dark .code-syntax .hljs-regexp {
+  color: #34d399;
+}
+
+.dark .code-syntax .hljs-title,
+.dark .code-syntax .hljs-function .hljs-title {
+  color: #c4b5fd;
+}
+
+.dark .code-syntax .hljs-number,
+.dark .code-syntax .hljs-attr,
+.dark .code-syntax .hljs-meta {
+  color: #fbbf24;
+}
+
+.dark .code-syntax .hljs-comment {
+  color: #71717a;
+}

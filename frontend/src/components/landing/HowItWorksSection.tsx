@@ -29,7 +29,7 @@ const STEPS = [
     stack: "QA Judge + Hard Limit",
     icon: ShieldCheck,
     description:
-      "O Independent QA Judge audita apenas raw_report, código .py e logs/trace — nunca o chain-of-thought da exploração. Trava determinística em 4 tentativas impede loops de tokens e alucinações.",
+      "O Independent QA Judge audita apenas raw_report, código .py e logs/trace, sem acesso ao chain-of-thought da exploração. Trava determinística em 4 tentativas impede loops de tokens e alucinações.",
     guarantees: ["Zero CoT Leakage", "Hard Limit <= 4 tentativas"],
     badgeVariant: "confirmed" as const,
   },
@@ -47,7 +47,7 @@ export function HowItWorksSection() {
             Do relato ambíguo à prova executável em três estágios determinísticos
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
-            Cada agente opera sob contratos tipados Pydantic v2 e ferramentas MCP verificadas —
+            Cada agente opera sob contratos tipados Pydantic v2 e ferramentas MCP verificadas,
             separando exploração, geração de código e auditoria final.
           </p>
         </div>

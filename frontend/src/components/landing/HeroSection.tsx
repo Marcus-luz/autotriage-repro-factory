@@ -50,7 +50,7 @@ export function HeroSection() {
             </Badge>
 
             <h1 className="text-3xl font-semibold tracking-[-0.03em] leading-[1.1] text-ink sm:text-5xl">
-              Transforme relatos vagos de bugs em testes Playwright comprovados —{" "}
+              Transforme relatos vagos de bugs em testes Playwright comprovados,{" "}
               <span className="text-[#4F46E5] dark:text-[#818CF8]">sem alucinações</span>
             </h1>
 
@@ -122,7 +122,7 @@ export function HeroSection() {
               <div className="border-b border-hairline px-4 py-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-medium text-ink">
-                    Bug 2 — Busca com <code className="rounded bg-surface-muted px-1 py-0.5">%</code>{" "}
+                    Bug 2: Busca com <code className="rounded bg-surface-muted px-1 py-0.5">%</code>{" "}
                     dispara HTTP 500
                   </p>
                   <span className="font-mono text-[11px] text-ink-muted">

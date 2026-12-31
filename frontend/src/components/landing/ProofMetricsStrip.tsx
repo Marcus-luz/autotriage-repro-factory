@@ -48,7 +48,7 @@ function formatNumber(value: number): string {
 }
 
 function formatIsoDate(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "N/D";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return new Intl.DateTimeFormat("pt-BR", {
