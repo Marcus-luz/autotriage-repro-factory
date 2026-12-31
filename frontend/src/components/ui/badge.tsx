@@ -10,12 +10,12 @@ export const badgeVariants = cva(
         default: "border-transparent bg-ink text-canvas",
         secondary: "border-hairline bg-surface-muted text-ink-secondary",
         outline: "border-hairline bg-transparent text-ink-secondary",
-        indigo:
-          "border-[#4F46E5]/25 bg-[#4F46E5]/8 text-[#4F46E5] dark:border-[#818CF8]/30 dark:bg-[#4F46E5]/15 dark:text-[#A5B4FC]",
+        brand:
+          "border-[#0D9488]/25 bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/30 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]",
         confirmed:
           "border-emerald-600/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300",
         duplicate:
-          "border-violet-600/25 bg-violet-500/10 text-violet-700 dark:border-violet-400/25 dark:bg-violet-500/15 dark:text-violet-300",
+          "border-[#0284C7]/25 bg-[#0284C7]/10 text-[#0369A1] dark:border-[#38BDF8]/30 dark:bg-[#0284C7]/20 dark:text-[#7DD3FC]",
         triage:
           "border-amber-600/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300",
         failed:

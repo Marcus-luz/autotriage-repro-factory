@@ -130,15 +130,15 @@ function formatUsd(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 
-function planBadgeVariant(plan: WorkspacePlan): "indigo" | "secondary" | "outline" {
-  if (plan === "Enterprise") return "indigo";
+function planBadgeVariant(plan: WorkspacePlan): "brand" | "secondary" | "outline" {
+  if (plan === "Enterprise") return "brand";
   if (plan === "Pro") return "secondary";
   return "outline";
 }
 
-function isolationBadgeVariant(model: IsolationModel): "indigo" | "confirmed" | "outline" {
+function isolationBadgeVariant(model: IsolationModel): "brand" | "confirmed" | "outline" {
   if (model === "Silo") return "confirmed";
-  if (model === "Bridge") return "indigo";
+  if (model === "Bridge") return "brand";
   return "outline";
 }
 
@@ -190,10 +190,10 @@ function TenantConsumptionTooltip({
       </p>
       <div className="mt-1.5 space-y-1 font-mono text-[11px] tabular-nums">
         <p className="text-ink">Execuções: {row.runsCount}</p>
-        <p className="text-[#4F46E5] dark:text-[#818CF8]">
+        <p className="text-[#0D9488] dark:text-[#2DD4BF]">
           Entrada: {formatTokens(row.inputTokens)} tokens
         </p>
-        <p className="text-emerald-600 dark:text-emerald-400">
+        <p className="text-[#0284C7] dark:text-[#38BDF8]">
           Saída: {formatTokens(row.outputTokens)} tokens
         </p>
         <p className="text-ink-secondary">
@@ -264,8 +264,8 @@ export function GovernancePage() {
     () => ({
       grid: isDark ? "#27272a" : "#e4e4e7",
       tick: isDark ? "#a1a1aa" : "#52525b",
-      inputBar: isDark ? "#818cf8" : "#4f46e5",
-      outputBar: isDark ? "#34d399" : "#10b981",
+      inputBar: isDark ? "#2dd4bf" : "#0d9488",
+      outputBar: isDark ? "#38bdf8" : "#0284c7",
       cursorFill: isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(9, 9, 11, 0.04)",
     }),
     [isDark],
@@ -386,7 +386,7 @@ export function GovernancePage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
               Control Plane
             </span>
             <Badge variant="confirmed" className="font-mono text-[10.5px]">
@@ -424,7 +424,7 @@ export function GovernancePage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Execuções Globais</span>
-              <Activity className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+              <Activity className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
             </div>
             <p
               data-testid="gov-kpi-total-runs"
@@ -443,7 +443,7 @@ export function GovernancePage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Tokens Acumulados</span>
-              <Coins className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+              <Coins className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
             </div>
             <p
               data-testid="gov-kpi-total-tokens"
@@ -462,7 +462,7 @@ export function GovernancePage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Taxa de Early Exit</span>
-              <Zap className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              <Zap className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
             </div>
             <p
               data-testid="gov-kpi-early-exit"
@@ -613,14 +613,14 @@ export function GovernancePage() {
                     >
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-muted text-[#4F46E5] dark:text-[#818CF8]">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-muted text-[#0D9488] dark:text-[#2DD4BF]">
                             <Building2 className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0">
                             <button
                               type="button"
                               onClick={() => handleSwitchToWorkspace(row.tenantId)}
-                              className="inline-flex items-center gap-1 font-semibold text-ink hover:text-[#4F46E5] dark:hover:text-[#818CF8] cursor-pointer"
+                              className="inline-flex items-center gap-1 font-semibold text-ink hover:text-[#0D9488] dark:hover:text-[#2DD4BF] cursor-pointer"
                             >
                               <span>{row.name}</span>
                               <ArrowUpRight className="h-3 w-3 shrink-0 text-ink-muted" />
@@ -713,7 +713,7 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <ShieldAlert className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <ShieldAlert className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Hard Limit Determinístico
                 </span>
                 <Badge variant="confirmed" className="font-mono text-[10px]">
@@ -732,7 +732,7 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Database className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <Database className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Checkpointer STRICT_MSGPACK
                 </span>
                 <Badge
@@ -753,10 +753,10 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Network className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <Network className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Rede Interna Sandbox
                 </span>
-                <Badge variant="indigo" className="font-mono text-[10px]">
+                <Badge variant="brand" className="font-mono text-[10px]">
                   timeout {policies.sandbox_timeout_seconds}s
                 </Badge>
               </div>
@@ -771,7 +771,7 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Lock className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <Lock className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Proteção Path Traversal
                 </span>
                 <Badge
@@ -792,7 +792,7 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Users className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <Users className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Isolamento X-Tenant-ID e QA Judge
                 </span>
                 <Badge
@@ -813,10 +813,10 @@ export function GovernancePage() {
             <CardContent className="pt-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Cpu className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <Cpu className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                   Roteamento LLM Free Tier
                 </span>
-                <Badge variant="indigo" className="font-mono text-[10px]">
+                <Badge variant="brand" className="font-mono text-[10px]">
                   {policies.llm_primary_provider.toUpperCase()} -&gt;{" "}
                   {policies.llm_fallback_provider.toUpperCase()}
                 </Badge>
@@ -884,7 +884,7 @@ export function GovernancePage() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-sm">Preparado para Evolução Corporativa</CardTitle>
-                <Badge variant="indigo" className="font-mono text-[10px]">
+                <Badge variant="brand" className="font-mono text-[10px]">
                   Roadmap Enterprise
                 </Badge>
               </div>
@@ -898,7 +898,7 @@ export function GovernancePage() {
                   key={item.title}
                   className="flex items-start gap-2.5 rounded-lg border border-hairline bg-surface-muted/30 p-3"
                 >
-                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5] dark:text-[#818CF8]" />
+                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9488] dark:text-[#2DD4BF]" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink">{item.title}</p>
                     <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
@@ -933,7 +933,7 @@ export function GovernancePage() {
                   aria-label="Filtrar auditoria por tenant"
                   value={auditTenantFilter}
                   onChange={(event) => setAuditTenantFilter(event.target.value)}
-                  className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20"
+                  className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
                 >
                   <option value="ALL">Todos os tenants</option>
                   {availableAuditTenants.map((tid) => (
@@ -951,7 +951,7 @@ export function GovernancePage() {
                     onChange={(event) => setAuditSearch(event.target.value)}
                     placeholder="Pesquisar report_id, tenant, ação..."
                     aria-label="Pesquisar na trilha de auditoria global"
-                    className="w-full rounded-lg border border-hairline bg-canvas py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20"
+                    className="w-full rounded-lg border border-hairline bg-canvas py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
                   />
                 </div>
               </div>
@@ -973,7 +973,7 @@ export function GovernancePage() {
                     className={cn(
                       "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                       active
-                        ? "border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5] dark:border-[#818CF8]/50 dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
+                        ? "border-[#0D9488] bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/50 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]"
                         : "border-hairline bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink",
                     )}
                   >
@@ -1047,7 +1047,7 @@ export function GovernancePage() {
                           type="button"
                           data-testid={`audit-report-link-${ev.report_id}`}
                           onClick={() => handleOpenAuditRun(ev)}
-                          className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#4F46E5] hover:underline dark:text-[#818CF8] cursor-pointer"
+                          className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#0D9488] hover:underline dark:text-[#2DD4BF] cursor-pointer"
                         >
                           <span>{ev.report_id}</span>
                           <ArrowUpRight className="h-3 w-3 shrink-0" />

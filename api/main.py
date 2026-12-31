@@ -385,6 +385,16 @@ def create_app(
             )
         return FileResponse(index_path, media_type="text/html; charset=utf-8")
 
+    @application.get("/favicon.svg", include_in_schema=False)
+    async def serve_favicon_svg() -> FileResponse:
+        favicon_path = resolved_frontend_dir / "favicon.svg"
+        if not favicon_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Favicon não encontrado.",
+            )
+        return FileResponse(favicon_path, media_type="image/svg+xml")
+
     @application.get("/", include_in_schema=False)
     async def serve_spa_root() -> FileResponse:
         return _serve_spa_index()

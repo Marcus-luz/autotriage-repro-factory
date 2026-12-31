@@ -15,18 +15,21 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
-import { BrandMark } from "@/components/landing/Navbar";
+import { AutoTriageLogo } from "@/components/brand/AutoTriageLogo";
 import { sanitizeTenantSlug, useTenant } from "@/components/tenant-provider";
 import { useTheme } from "@/components/theme-provider";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { fetchHealth, type HealthResponse, type WorkspacePlan } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-function planBadgeVariant(plan: WorkspacePlan): "indigo" | "secondary" | "outline" {
-  if (plan === "Enterprise") return "indigo";
-  if (plan === "Pro") return "secondary";
-  return "outline";
+function darkPlanPillClass(plan: WorkspacePlan): string {
+  if (plan === "Enterprise") {
+    return "border-[#0D9488]/40 bg-[#0D9488]/20 text-[#5EEAD4]";
+  }
+  if (plan === "Pro") {
+    return "border-zinc-700 bg-zinc-800 text-zinc-200";
+  }
+  return "border-zinc-700/80 bg-zinc-900 text-zinc-300";
 }
 
 export function AppShell() {
@@ -125,36 +128,42 @@ export function AppShell() {
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+      "relative flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/60",
       isActive
-        ? "bg-[#4F46E5]/10 text-[#4F46E5] dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
-        : "text-ink-secondary hover:bg-surface-muted hover:text-ink",
+        ? "bg-[#0D9488]/16 text-[#5EEAD4] font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-[#0D9488]"
+        : "text-zinc-300 hover:bg-zinc-900 hover:text-zinc-50",
     );
 
   const renderSidebarContent = () => (
-    <div className="flex h-full flex-col justify-between">
+    <div className="flex h-full flex-col justify-between bg-[#09090B] text-zinc-100">
       <div className="space-y-5 p-4">
-        {/* Brand Top Bar */}
-        <div className="flex items-center justify-between px-1">
-          <Link to="/app" className="inline-flex items-center gap-2 text-ink">
-            <BrandMark className="h-6 w-6" />
-            <span className="text-sm font-semibold tracking-tight">AutoTriage</span>
-            <span className="rounded border border-hairline bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-secondary">
-              SaaS
-            </span>
+        {/* Brand Top Bar (Obsidian Deep Dark Variant) */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link
+            to="/app"
+            aria-label="AutoTriage Repro Factory"
+            className="inline-flex min-w-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/60"
+          >
+            <AutoTriageLogo
+              variant="full"
+              size="md"
+              tone="dark"
+              showBadge
+              badgeLabel="REPRO FACTORY"
+              compactBadge
+            />
           </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 lg:hidden"
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/60 lg:hidden cursor-pointer"
             onClick={() => setMobileDrawerOpen(false)}
             aria-label="Fechar menu lateral"
           >
             <X className="h-4 w-4" />
-          </Button>
+          </button>
         </div>
 
-        {/* Workspace Switcher */}
+        {/* High-Contrast Dark Workspace Switcher (WCAG AA) */}
         <div ref={switcherRef} className="relative">
           <button
             type="button"
@@ -162,37 +171,39 @@ export function AppShell() {
             aria-haspopup="listbox"
             aria-expanded={switcherOpen}
             onClick={() => setSwitcherOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-hairline bg-canvas/70 px-3 py-2.5 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/50 cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-[#111113] px-3 py-2.5 text-left transition-colors hover:border-zinc-700 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/60 cursor-pointer"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-[#4F46E5] dark:text-[#818CF8]">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#0D9488]/35 bg-[#0D9488]/15 text-[#2DD4BF]">
                 <Building2 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-ink">{activeWorkspace.name}</p>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <Badge
-                    variant={planBadgeVariant(activeWorkspace.plan)}
-                    className="px-1.5 py-0 text-[10px]"
+                <p className="truncate text-xs font-semibold text-zinc-50">{activeWorkspace.name}</p>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                      darkPlanPillClass(activeWorkspace.plan),
+                    )}
                   >
                     {activeWorkspace.plan}
-                  </Badge>
-                  <span className="font-mono text-[10px] text-ink-muted">
+                  </span>
+                  <span className="font-mono text-[10px] text-zinc-400">
                     {activeWorkspace.isolation_model}
                   </span>
                 </div>
               </div>
             </div>
-            <ChevronsUpDown className="h-4 w-4 shrink-0 text-ink-muted" />
+            <ChevronsUpDown className="h-4 w-4 shrink-0 text-zinc-400" />
           </button>
 
           {switcherOpen && (
             <div
               role="listbox"
               aria-label="Selecionar workspace"
-              className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-hairline bg-surface p-1.5 shadow-lg"
+              className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-zinc-800 bg-[#111113] p-1.5 shadow-2xl shadow-black/50"
             >
-              <p className="px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+              <p className="px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                 Workspaces Disponíveis
               </p>
               <div className="space-y-0.5">
@@ -213,25 +224,23 @@ export function AppShell() {
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer",
                         selected
-                          ? "bg-[#4F46E5]/10 text-ink dark:bg-[#4F46E5]/20"
-                          : "hover:bg-surface-muted text-ink-secondary",
+                          ? "bg-[#0D9488]/20 text-zinc-50"
+                          : "text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-50",
                       )}
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-ink">{ws.name}</p>
+                        <p className="truncate text-xs font-medium text-zinc-50">{ws.name}</p>
                         <div className="mt-0.5 flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] text-ink-muted">
+                          <span className="font-mono text-[10px] text-zinc-400">
                             {ws.tenant_id}
                           </span>
-                          <span className="text-ink-muted">·</span>
-                          <span className="font-mono text-[10px] text-ink-secondary">
+                          <span className="text-zinc-600">·</span>
+                          <span className="font-mono text-[10px] text-zinc-300">
                             {ws.plan} ({ws.isolation_model})
                           </span>
                         </div>
                       </div>
-                      {selected && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[#4F46E5] dark:text-[#818CF8]" />
-                      )}
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#2DD4BF]" />}
                     </button>
                   );
                 })}
@@ -243,45 +252,61 @@ export function AppShell() {
         {/* Navigation Links */}
         <nav aria-label="Navegação do Application Plane" className="space-y-5">
           <div className="space-y-1">
-            <p className="px-3 pb-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+            <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
               Application Plane
             </p>
             <NavLink to="/app" end className={navLinkClass}>
-              <span className="inline-flex items-center gap-2.5">
-                <LayoutDashboard className="h-4 w-4 shrink-0" />
-                Overview
-              </span>
+              {({ isActive }) => (
+                <span className="inline-flex items-center gap-2.5">
+                  <LayoutDashboard
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-zinc-400")}
+                  />
+                  Overview
+                </span>
+              )}
             </NavLink>
             <NavLink to="/app/new" className={navLinkClass}>
-              <span className="inline-flex items-center gap-2.5">
-                <PlusCircle className="h-4 w-4 shrink-0" />
-                Nova Investigação
-              </span>
+              {({ isActive }) => (
+                <span className="inline-flex items-center gap-2.5">
+                  <PlusCircle
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-zinc-400")}
+                  />
+                  Nova Investigação
+                </span>
+              )}
             </NavLink>
           </div>
 
           <div className="space-y-1">
-            <p className="px-3 pb-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+            <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
               Control Plane
             </p>
             <NavLink to="/app/evals" className={navLinkClass}>
-              <span className="inline-flex items-center gap-2.5">
-                <BarChart3 className="h-4 w-4 shrink-0" />
-                Benchmarks
-              </span>
+              {({ isActive }) => (
+                <span className="inline-flex items-center gap-2.5">
+                  <BarChart3
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-zinc-400")}
+                  />
+                  Benchmarks
+                </span>
+              )}
             </NavLink>
             <NavLink to="/app/governance" className={navLinkClass}>
-              <span className="inline-flex items-center gap-2.5">
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                Governança
-              </span>
+              {({ isActive }) => (
+                <span className="inline-flex items-center gap-2.5">
+                  <ShieldCheck
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-zinc-400")}
+                  />
+                  Governança
+                </span>
+              )}
             </NavLink>
           </div>
 
-          <div className="border-t border-hairline pt-3">
+          <div className="border-t border-zinc-800/90 pt-3">
             <Link
               to="/"
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
             >
               <ArrowUpLeft className="h-3.5 w-3.5 shrink-0" />
               Voltar para Landing
@@ -291,10 +316,10 @@ export function AppShell() {
       </div>
 
       {/* Live /health Footer & Theme Toggle */}
-      <div className="border-t border-hairline p-4 space-y-3">
-        <div className="rounded-lg border border-hairline bg-canvas/70 px-3 py-2.5 space-y-1.5">
+      <div className="space-y-3 border-t border-zinc-800/90 p-4">
+        <div className="space-y-1.5 rounded-lg border border-zinc-800 bg-[#111113] px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-100">
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
@@ -302,17 +327,17 @@ export function AppShell() {
                     ? "bg-emerald-500"
                     : healthOnline === false
                       ? "bg-amber-500"
-                      : "bg-zinc-400",
+                      : "bg-zinc-500",
                 )}
                 aria-hidden="true"
               />
               {healthOnline === false ? "API Offline" : "API Online"}
             </span>
-            <span className="font-mono text-[10.5px] text-ink-secondary tabular-nums">
+            <span className="font-mono text-[10.5px] text-zinc-300 tabular-nums">
               Hard Limit &le; {health?.max_repro_attempts ?? 4}
             </span>
           </div>
-          <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+          <p className="font-mono text-[10.5px] text-zinc-400 tabular-nums">
             Ativos: {health?.active_jobs ?? 0} · Fila: {health?.queued_jobs ?? 0}
           </p>
         </div>
@@ -321,40 +346,46 @@ export function AppShell() {
           type="button"
           onClick={toggleTheme}
           aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
-          className="flex w-full items-center justify-between rounded-lg border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink cursor-pointer"
+          className="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-[#111113] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-50 cursor-pointer"
         >
           <span className="inline-flex items-center gap-2">
             {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             {theme === "dark" ? "Modo Claro" : "Modo Escuro"}
           </span>
-          <span className="font-mono text-[10px] uppercase text-ink-muted">{theme}</span>
+          <span className="font-mono text-[10px] uppercase text-zinc-400">{theme}</span>
         </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-canvas text-ink">
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-hairline lg:bg-surface">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-ink lg:bg-[linear-gradient(to_right,#09090B_16rem,var(--bg-canvas)_16rem)]">
+      {/* Desktop Fixed Permanent Obsidian Deep Sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-zinc-800/90 lg:bg-[#09090B]">
         {renderSidebarContent()}
       </aside>
 
-      {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hairline bg-surface/90 px-4 backdrop-blur-md lg:hidden">
+      {/* Mobile Top Bar (Obsidian Deep) */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-zinc-800 bg-[#09090B]/95 px-4 text-zinc-50 backdrop-blur-md lg:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8 shrink-0"
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-[#111113] text-zinc-200 transition-colors hover:bg-zinc-900 cursor-pointer"
             onClick={() => setMobileDrawerOpen(true)}
             aria-label="Abrir menu lateral"
           >
             <Menu className="h-4 w-4" />
-          </Button>
+          </button>
+          <Link
+            to="/app"
+            aria-label="AutoTriage"
+            className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/60"
+          >
+            <AutoTriageLogo variant="mark" size="md" tone="dark" />
+          </Link>
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-ink">{activeWorkspace.name}</p>
-            <p className="font-mono text-[10px] text-ink-muted">
+            <p className="truncate text-xs font-semibold text-zinc-50">{activeWorkspace.name}</p>
+            <p className="truncate font-mono text-[10px] text-zinc-400">
               {activeWorkspace.plan} · {activeWorkspace.isolation_model}
             </p>
           </div>
@@ -362,28 +393,31 @@ export function AppShell() {
 
         <Link
           to="/app/new"
-          className={cn(buttonVariants({ size: "sm" }), "h-8 shrink-0 px-2.5 text-xs")}
+          className={cn(
+            buttonVariants({ variant: "brand", size: "sm" }),
+            "h-8 shrink-0 px-2.5 text-xs",
+          )}
         >
           <Plus className="h-3.5 w-3.5" />
           Nova
         </Link>
       </header>
 
-      {/* Mobile Collapsible Drawer */}
+      {/* Mobile Collapsible Obsidian Drawer */}
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-hairline bg-surface">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-zinc-800 bg-[#09090B]">
             {renderSidebarContent()}
           </aside>
         </div>
       )}
 
-      {/* Main Application Plane Content */}
+      {/* Main Application Plane Content (#F8FAFC Light / #111113 Dark) */}
       <div className="flex min-h-screen flex-col lg:pl-64">
         <main className="flex-1">
           <Outlet />

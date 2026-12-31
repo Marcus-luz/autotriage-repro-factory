@@ -99,7 +99,7 @@ export function TabsTrigger({ value, className, disabled, ...props }: TabsTrigge
       disabled={disabled}
       onClick={() => setActiveValue(value)}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/50 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/50 disabled:pointer-events-none disabled:opacity-50",
         isActive
           ? "bg-surface text-ink shadow-xs border border-hairline/80"
           : "text-ink-secondary hover:text-ink border border-transparent",

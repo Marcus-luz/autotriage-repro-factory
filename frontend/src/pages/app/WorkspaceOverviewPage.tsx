@@ -161,7 +161,7 @@ export function WorkspaceOverviewPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
               Workspace Overview
             </span>
             <Badge variant="outline" className="font-mono text-[10.5px]">
@@ -210,7 +210,7 @@ export function WorkspaceOverviewPage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Total de Execuções</span>
-              <Activity className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+              <Activity className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
             </div>
             <p
               data-testid="kpi-total-runs"
@@ -246,7 +246,7 @@ export function WorkspaceOverviewPage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Duplicatas Barradas</span>
-              <Zap className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              <Zap className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
             </div>
             <p
               data-testid="kpi-duplicate-runs"
@@ -262,7 +262,7 @@ export function WorkspaceOverviewPage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Tokens Consumidos</span>
-              <Coins className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+              <Coins className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
             </div>
             <p
               data-testid="kpi-total-tokens"
@@ -294,7 +294,7 @@ export function WorkspaceOverviewPage() {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 active
-                  ? "border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5] dark:border-[#818CF8]/50 dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
+                  ? "border-[#0D9488] bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/50 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]"
                   : "border-hairline bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink",
               )}
             >
@@ -318,7 +318,7 @@ export function WorkspaceOverviewPage() {
         ) : reports.length === 0 ? (
           <Card data-testid="workspace-empty-state">
             <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-surface-muted text-[#4F46E5] dark:text-[#818CF8]">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-surface-muted text-[#0D9488] dark:text-[#2DD4BF]">
                 <Inbox className="h-5 w-5" />
               </span>
               <h2 className="mt-4 text-base font-semibold text-ink">

@@ -558,7 +558,7 @@ def capture_preview(
                     try:
                         page: Page = browser.new_page(
                             viewport={"width": 1440, "height": 960},
-                            device_scale_factor=1.5,
+                            device_scale_factor=2,
                         )
                         console_errors: list[str] = []
                         page_errors: list[str] = []
@@ -586,7 +586,11 @@ def capture_preview(
                                 "heading", name=re.compile(r"Transforme relatos vagos de bugs")
                             )
                         ).to_be_visible()
+                        expect(
+                            page.locator('svg[data-brand-logo="autotriage"]').first
+                        ).to_be_visible()
                         expect(page.get_by_text("API LIVE", exact=False)).to_be_visible()
+                        page.evaluate("() => document.fonts.ready")
                         page.set_viewport_size({"width": 1440, "height": 1360})
                         page.wait_for_timeout(200)
                         page.screenshot(path=str(landing_output_path), full_page=False)
@@ -594,6 +598,9 @@ def capture_preview(
                         # 2. Submit Preset 2 in /app/new and capture Investigation Room
                         page.set_viewport_size({"width": 1440, "height": 960})
                         page.goto(f"{base_url}/app/new", wait_until="networkidle")
+                        expect(
+                            page.locator('svg[data-brand-logo="autotriage"]').first
+                        ).to_be_visible()
                         expect(page.locator('[data-testid^="preset-card-"]')).to_have_count(5)
 
                         page.get_by_test_id("preset-card-bug2-search-percent-500").click()

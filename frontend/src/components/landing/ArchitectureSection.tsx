@@ -38,7 +38,7 @@ export function ArchitectureSection() {
     <section id="arquitetura" className="scroll-mt-20 border-b border-hairline bg-canvas">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+          <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
             Arquitetura SaaS &amp; Segurança Enterprise
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-ink sm:text-3xl">
@@ -55,7 +55,7 @@ export function ArchitectureSection() {
           <Card className="border-hairline">
             <CardHeader className="pb-4">
               <div className="flex items-center justify-between gap-2">
-                <Badge variant="indigo" className="font-mono text-[11px]">
+                <Badge variant="brand" className="font-mono text-[11px]">
                   Application Plane · /app
                 </Badge>
                 <Network className="h-4 w-4 text-ink-muted" />
@@ -124,7 +124,7 @@ export function ArchitectureSection() {
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface-muted">
-                      <Icon className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                      <Icon className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                     </span>
                     <span className="rounded-md border border-hairline bg-surface-muted/70 px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
                       {pillar.tag}

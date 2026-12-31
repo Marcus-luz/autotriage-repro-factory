@@ -132,7 +132,7 @@ export function NewInvestigationPage() {
       <section aria-label="Cenários predefinidos" className="mt-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
-            <Sparkles className="h-3.5 w-3.5 text-[#4F46E5] dark:text-[#818CF8]" />
+            <Sparkles className="h-3.5 w-3.5 text-[#0D9488] dark:text-[#2DD4BF]" />
             Cenários Canônicos (PDD)
           </span>
           {selectedPreset && (
@@ -170,9 +170,9 @@ export function NewInvestigationPage() {
                   aria-pressed={active}
                   onClick={() => handleSelectPreset(preset)}
                   className={cn(
-                    "group flex flex-col justify-between rounded-xl border p-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/50",
+                    "group flex flex-col justify-between rounded-xl border p-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/50",
                     active
-                      ? "border-[#4F46E5] bg-[#4F46E5]/[0.05] ring-1 ring-[#4F46E5]/25 dark:border-[#818CF8] dark:bg-[#4F46E5]/15"
+                      ? "border-[#0D9488] bg-[#0D9488]/[0.06] ring-1 ring-[#0D9488]/25 dark:border-[#2DD4BF] dark:bg-[#0D9488]/18"
                       : "border-hairline bg-surface hover:border-zinc-400/70 hover:bg-surface-muted/40 dark:hover:border-zinc-600",
                   )}
                 >
@@ -182,7 +182,7 @@ export function NewInvestigationPage() {
                         {preset.target_route}
                       </span>
                       {active && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[#4F46E5] dark:text-[#818CF8]" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#0D9488] dark:text-[#2DD4BF]" />
                       )}
                     </div>
                     <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-snug text-ink">
@@ -235,7 +235,7 @@ export function NewInvestigationPage() {
                   if (submitError) setSubmitError(null);
                 }}
                 placeholder="Descreva o problema observado, a tela afetada e os passos executados pelo usuário..."
-                className="mt-1.5 block w-full resize-y rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20"
+                className="mt-1.5 block w-full resize-y rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
               />
             </div>
 
@@ -269,7 +269,7 @@ export function NewInvestigationPage() {
                     value={targetUrl}
                     onChange={(event) => setTargetUrl(event.target.value)}
                     placeholder={defaultTargetUrl}
-                    className="mt-1.5 block w-full rounded-lg border border-hairline bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20"
+                    className="mt-1.5 block w-full rounded-lg border border-hairline bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
                   />
                 </div>
               )}
