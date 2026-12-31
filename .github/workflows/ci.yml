@@ -1,0 +1,82 @@
+name: CI — Quality, Unit & E2E Sandbox
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-unit:
+    name: Quality & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Lint with Ruff
+        run: uv run ruff check .
+
+      - name: Check formatting with Ruff
+        run: uv run ruff format --check .
+
+      - name: Run unit tests (no browser, no live LLM)
+        env:
+          LANGGRAPH_STRICT_MSGPACK: "true"
+        run: uv run pytest -m "not e2e and not live_llm" -v
+
+  e2e-sandbox:
+    name: E2E Sandbox (Chromium + MCP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Install Playwright Chromium and OS deps
+        run: uv run playwright install --with-deps chromium
+
+      - name: Run deterministic E2E sandbox tests (no LLM keys)
+        env:
+          PLAYWRIGHT_HEADLESS: "true"
+          LANGGRAPH_STRICT_MSGPACK: "true"
+        run: uv run pytest -m "e2e" -v
+
+      - name: Upload E2E scratch artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-scratch-artifacts
+          path: e2e/.scratch/artifacts/
+          if-no-files-found: ignore

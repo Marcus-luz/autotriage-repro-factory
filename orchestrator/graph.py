@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+import aiosqlite
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 
@@ -23,9 +27,48 @@ from orchestrator.mcp_client import (
     PlaywrightMCPClient,
     TriageMCPClient,
 )
-from orchestrator.state import FactoryState, create_initial_state, resolve_max_repro_attempts
+from orchestrator.state import (
+    FactoryState,
+    LLMCallMetadata,
+    QAVerdict,
+    ReproAttempt,
+    TestArtifact,
+    TriageResult,
+    create_initial_state,
+    resolve_max_repro_attempts,
+)
 
 DEFAULT_CHECKPOINT_REL = "data/factory.db"
+
+# Explicit msgpack deserialization allowlist restricted strictly to project state contracts.
+ALLOWED_CHECKPOINT_MSGPACK_TYPES: tuple[type[Any], ...] = (
+    TriageResult,
+    ReproAttempt,
+    TestArtifact,
+    QAVerdict,
+    LLMCallMetadata,
+)
+
+
+def build_checkpoint_serializer() -> JsonPlusSerializer:
+    """Create a hardened JsonPlusSerializer allowing only safe built-ins and state contracts."""
+    return JsonPlusSerializer(
+        pickle_fallback=False,
+        allowed_msgpack_modules=ALLOWED_CHECKPOINT_MSGPACK_TYPES,
+    )
+
+
+@asynccontextmanager
+async def open_checkpoint_saver(
+    checkpoint_db: str | Path | None = None,
+) -> AsyncIterator[AsyncSqliteSaver]:
+    """Open AsyncSqliteSaver with explicit msgpack allowlist and guaranteed connection close."""
+    db_path = resolve_checkpoint_db_path(checkpoint_db)
+    serde = build_checkpoint_serializer()
+    async with aiosqlite.connect(str(db_path)) as conn:
+        checkpointer = AsyncSqliteSaver(conn, serde=serde)
+        await checkpointer.setup()
+        yield checkpointer
 
 
 @dataclass(frozen=True)
@@ -305,14 +348,13 @@ async def run_factory(
         target_url=target_url,
         max_attempts=max_attempts,
     )
-    db_path = resolve_checkpoint_db_path(checkpoint_db)
     recursion_limit = max(25, initial_state["max_attempts"] * 4 + 10)
     config: dict[str, Any] = {
         "configurable": {"thread_id": initial_state["report_id"]},
         "recursion_limit": recursion_limit,
     }
 
-    async with AsyncSqliteSaver.from_conn_string(str(db_path)) as checkpointer:
+    async with open_checkpoint_saver(checkpoint_db) as checkpointer:
         graph = build_factory_graph(resolved_deps, checkpointer=checkpointer)
         result = await graph.ainvoke(initial_state, config=config)
         return result

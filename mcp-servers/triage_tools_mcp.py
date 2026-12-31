@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from fastmcp import FastMCP
@@ -27,6 +29,11 @@ DEFAULT_TARGET_APP_URL = "http://127.0.0.1:3000"
 DEFAULT_SANDBOX_TIMEOUT_SECONDS = 45
 MAX_SANDBOX_TIMEOUT_SECONDS = 120
 DUPLICATE_SCORE_THRESHOLD = 0.45
+DEFAULT_SCRATCH_RETENTION_HOURS = 24.0
+DEFAULT_SCRATCH_MAX_SPEC_FILES = 20
+DEFAULT_SCRATCH_MAX_ARTIFACT_RUNS = 20
+SCRATCH_GITKEEP_NAME = ".gitkeep"
+SCRATCH_ARTIFACTS_SUBDIR = "artifacts"
 
 SCRATCH_FILENAME_RE = re.compile(r"^test_[A-Za-z0-9_]+\.py$")
 TOKEN_RE = re.compile(r"/[a-z0-9_-]+|[a-z0-9]+")
@@ -168,6 +175,16 @@ class PublishReportResult(BaseModel):
     json_path: str
     markdown_path: str
     updated: bool
+
+
+class ScratchCleanupResult(BaseModel):
+    """Structured summary emitted after safe artifact cleanup/rotation in e2e/.scratch/."""
+
+    scratch_dir: str
+    removed_files: list[str]
+    removed_dirs: list[str]
+    preserved_gitkeep: bool
+    bytes_reclaimed: int = Field(ge=0)
 
 
 def _resolve_configured_path(env_var: str, default_rel: str) -> Path:
@@ -413,6 +430,225 @@ def _find_first_artifact(
     return str(candidates[0].resolve())
 
 
+def _parse_env_float(env_var: str, default: float) -> float:
+    raw = os.environ.get(env_var, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return default
+    return max(0.0, parsed)
+
+
+def _parse_env_int(env_var: str, default: int) -> int:
+    raw = os.environ.get(env_var, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return default
+    return max(0, parsed)
+
+
+def _validate_scratch_root(scratch_dir: Path) -> Path:
+    if scratch_dir.is_symlink():
+        raise ValueError("Diretório e2e/.scratch/ não pode ser um symlink.")
+    resolved = scratch_dir.resolve()
+    repo_root = REPO_ROOT.resolve()
+    if (
+        resolved == resolved.parent
+        or resolved == repo_root
+        or (resolved / ".git").exists()
+        or (resolved / "pyproject.toml").exists()
+    ):
+        raise ValueError(f"Diretório de limpeza inseguro bloqueado: {resolved}")
+    return resolved
+
+
+def _resolve_cleanup_directory(target_dir: Path | None = None) -> Path:
+    allowed_root = _validate_scratch_root(_get_scratch_dir())
+    if target_dir is None:
+        return allowed_root
+    if target_dir.is_symlink():
+        raise ValueError(f"Operação de limpeza bloqueada em symlink: {target_dir}")
+    resolved_target = target_dir.resolve()
+    if resolved_target != allowed_root:
+        raise ValueError(
+            f"Operação de limpeza bloqueada fora de e2e/.scratch/: {target_dir} "
+            f"(permitido apenas: {allowed_root})"
+        )
+    return resolved_target
+
+
+def _inspect_subtree_for_safe_removal(path: Path, allowed_root: Path) -> int:
+    if path.is_symlink():
+        raise ValueError(f"Symlink não permitido em e2e/.scratch/: {path.name!r}")
+    resolved = path.resolve()
+    if resolved == allowed_root or not resolved.is_relative_to(allowed_root):
+        raise ValueError(f"Remoção fora de e2e/.scratch/ bloqueada: {path}")
+    if path.is_file():
+        return int(path.stat(follow_symlinks=False).st_size)
+
+    total_bytes = 0
+    for child in path.iterdir():
+        total_bytes += _inspect_subtree_for_safe_removal(child, allowed_root)
+    return total_bytes
+
+
+def _entry_latest_mtime(path: Path) -> float:
+    latest = path.stat(follow_symlinks=False).st_mtime
+    if path.is_dir():
+        for child in path.iterdir():
+            if child.is_symlink():
+                raise ValueError(f"Symlink não permitido em e2e/.scratch/: {child.name!r}")
+            latest = max(latest, _entry_latest_mtime(child))
+    return latest
+
+
+def cleanup_scratch_artifacts(
+    *,
+    target_dir: Path | None = None,
+    max_age_hours: float | None = None,
+    max_spec_files: int | None = None,
+    max_artifact_runs: int | None = None,
+    exclude_names: set[str] | None = None,
+    dry_run: bool = False,
+    now_timestamp: float | None = None,
+) -> ScratchCleanupResult:
+    """Safely rotate/clean old specs and artifacts strictly inside e2e/.scratch/."""
+    resolved_root = _resolve_cleanup_directory(target_dir)
+
+    resolved_max_age = (
+        max_age_hours
+        if max_age_hours is not None
+        else _parse_env_float("SCRATCH_RETENTION_HOURS", DEFAULT_SCRATCH_RETENTION_HOURS)
+    )
+    resolved_max_specs = (
+        max_spec_files
+        if max_spec_files is not None
+        else _parse_env_int("SCRATCH_MAX_SPEC_FILES", DEFAULT_SCRATCH_MAX_SPEC_FILES)
+    )
+    resolved_max_runs = (
+        max_artifact_runs
+        if max_artifact_runs is not None
+        else _parse_env_int("SCRATCH_MAX_ARTIFACT_RUNS", DEFAULT_SCRATCH_MAX_ARTIFACT_RUNS)
+    )
+
+    if resolved_max_age < 0:
+        raise ValueError("max_age_hours deve ser >= 0.")
+    if resolved_max_specs < 0:
+        raise ValueError("max_spec_files deve ser >= 0.")
+    if resolved_max_runs < 0:
+        raise ValueError("max_artifact_runs deve ser >= 0.")
+
+    if not resolved_root.exists():
+        return ScratchCleanupResult(
+            scratch_dir=str(resolved_root),
+            removed_files=[],
+            removed_dirs=[],
+            preserved_gitkeep=False,
+            bytes_reclaimed=0,
+        )
+
+    protected = set(exclude_names or ()) | {SCRATCH_GITKEEP_NAME}
+    now_ts = time.time() if now_timestamp is None else now_timestamp
+    cutoff_ts = now_ts - (resolved_max_age * 3600.0)
+
+    spec_entries: list[tuple[float, Path]] = []
+    for entry in sorted(resolved_root.iterdir(), key=lambda p: p.name):
+        if entry.is_symlink():
+            raise ValueError(f"Symlink não permitido em e2e/.scratch/: {entry.name!r}")
+        if entry.name == SCRATCH_GITKEEP_NAME or entry.name == SCRATCH_ARTIFACTS_SUBDIR:
+            continue
+        if entry.name in protected:
+            continue
+        if entry.is_file() and SCRATCH_FILENAME_RE.fullmatch(entry.name):
+            mtime = entry.stat(follow_symlinks=False).st_mtime
+            spec_entries.append((mtime, entry))
+
+    spec_entries.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+    files_to_remove: list[tuple[Path, int]] = []
+    for idx, (mtime, spec_path) in enumerate(spec_entries):
+        if idx >= resolved_max_specs or mtime < cutoff_ts:
+            size = _inspect_subtree_for_safe_removal(spec_path, resolved_root)
+            files_to_remove.append((spec_path, size))
+
+    dirs_to_remove: list[tuple[Path, int]] = []
+    artifacts_root = resolved_root / SCRATCH_ARTIFACTS_SUBDIR
+    if artifacts_root.exists() or artifacts_root.is_symlink():
+        if artifacts_root.is_symlink():
+            raise ValueError("Diretório e2e/.scratch/artifacts não pode ser um symlink.")
+        if artifacts_root.is_dir():
+            run_entries: list[tuple[float, Path]] = []
+            for run_dir in sorted(artifacts_root.iterdir(), key=lambda p: p.name):
+                if run_dir.is_symlink():
+                    raise ValueError(
+                        f"Symlink não permitido em e2e/.scratch/artifacts/: {run_dir.name!r}"
+                    )
+                if run_dir.name in protected:
+                    continue
+                if run_dir.is_dir():
+                    latest_mtime = _entry_latest_mtime(run_dir)
+                    run_entries.append((latest_mtime, run_dir))
+
+            run_entries.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+            for idx, (mtime, run_dir) in enumerate(run_entries):
+                if idx >= resolved_max_runs or mtime < cutoff_ts:
+                    size = _inspect_subtree_for_safe_removal(run_dir, resolved_root)
+                    dirs_to_remove.append((run_dir, size))
+
+    removed_files: list[str] = []
+    removed_dirs: list[str] = []
+    bytes_reclaimed = 0
+
+    for spec_path, size in files_to_remove:
+        if not dry_run:
+            spec_path.unlink(missing_ok=True)
+        removed_files.append(spec_path.name)
+        bytes_reclaimed += size
+
+    for run_dir, size in dirs_to_remove:
+        if not dry_run:
+            shutil.rmtree(run_dir)
+        removed_dirs.append(run_dir.name)
+        bytes_reclaimed += size
+
+    return ScratchCleanupResult(
+        scratch_dir=str(resolved_root),
+        removed_files=removed_files,
+        removed_dirs=removed_dirs,
+        preserved_gitkeep=(resolved_root / SCRATCH_GITKEEP_NAME).is_file(),
+        bytes_reclaimed=bytes_reclaimed,
+    )
+
+
+def _reset_target_app_state(subprocess_env: dict[str, str]) -> None:
+    reset_url = os.environ.get("TARGET_APP_RESET_URL", "").strip()
+    if reset_url:
+        req = Request(reset_url, data=b"", method="POST")
+        with urlopen(req, timeout=15) as response:
+            if not (200 <= response.status < 300):
+                raise RuntimeError(
+                    f"Falha ao resetar target-app via HTTP ({reset_url}): status {response.status}"
+                )
+        return
+
+    if not RESET_SEED_SCRIPT.is_file():
+        raise FileNotFoundError(f"Script reset_seed.py não encontrado: {RESET_SEED_SCRIPT}")
+
+    subprocess.run(
+        [sys.executable, str(RESET_SEED_SCRIPT)],
+        cwd=str(REPO_ROOT),
+        env=subprocess_env,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+
+
 def _sanitize_report_id(report_id: str) -> str:
     if not isinstance(report_id, str) or not report_id.strip():
         raise ValueError("report_id não pode ser vazio.")
@@ -553,11 +789,9 @@ def run_repro_test_in_sandbox(
         raise FileNotFoundError(
             f"Arquivo de teste não encontrado em e2e/.scratch/: {test_filename!r}"
         )
-    if not RESET_SEED_SCRIPT.is_file():
-        raise FileNotFoundError(f"Script reset_seed.py não encontrado: {RESET_SEED_SCRIPT}")
 
     run_id = f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
-    artifacts_dir = (scratch_dir / "artifacts" / run_id).resolve()
+    artifacts_dir = (scratch_dir / SCRATCH_ARTIFACTS_SUBDIR / run_id).resolve()
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
     resolved_target_url = (
@@ -572,15 +806,7 @@ def run_repro_test_in_sandbox(
         subprocess_env["TARGET_APP_DB_PATH"] = os.environ["TARGET_APP_DB_PATH"]
 
     # Step 1: Deterministic reset of the target-app SQLite state before executing the repro test.
-    subprocess.run(
-        [sys.executable, str(RESET_SEED_SCRIPT)],
-        cwd=str(REPO_ROOT),
-        env=subprocess_env,
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    _reset_target_app_state(subprocess_env)
 
     # Step 2: Execute strictly the requested scratch test with artifact retention on failure.
     pytest_cmd = [
@@ -624,7 +850,7 @@ def run_repro_test_in_sandbox(
 
     duration_seconds = round(time.monotonic() - started_at, 3)
 
-    return SandboxRunResult(
+    result = SandboxRunResult(
         run_id=run_id,
         test_filename=test_path.name,
         target_url=resolved_target_url,
@@ -638,6 +864,11 @@ def run_repro_test_in_sandbox(
         video_path=_find_first_artifact(artifacts_dir, "*.webm", preferred_name=None),
         screenshot_path=_find_first_artifact(artifacts_dir, "*.png", preferred_name=None),
     )
+
+    # Rotate aged/excess scratch artifacts while strictly protecting the active run and .gitkeep.
+    cleanup_scratch_artifacts(exclude_names={test_path.name, run_id})
+
+    return result
 
 
 @mcp.tool()

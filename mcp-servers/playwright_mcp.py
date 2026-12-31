@@ -72,11 +72,11 @@ def build_playwright_mcp_command(
     executable_path: str | None = None,
 ) -> PlaywrightMCPCommand:
     """Build a non-interactive stdio launch spec for @playwright/mcp compatible with Windows."""
-    mcp_args = ["-y", "@playwright/mcp@latest"]
+    server_args: list[str] = []
     if headless:
-        mcp_args.append("--headless")
+        server_args.append("--headless")
     if isolated:
-        mcp_args.append("--isolated")
+        server_args.append("--isolated")
 
     resolved_browser = (
         browser.strip()
@@ -84,7 +84,7 @@ def build_playwright_mcp_command(
         else os.environ.get("PLAYWRIGHT_MCP_BROWSER", "chromium").strip()
     )
     if resolved_browser:
-        mcp_args.extend(["--browser", resolved_browser])
+        server_args.extend(["--browser", resolved_browser])
 
     resolved_exec = (
         executable_path.strip()
@@ -96,12 +96,27 @@ def build_playwright_mcp_command(
         )
     )
     if resolved_exec:
-        mcp_args.extend(["--executable-path", resolved_exec])
+        server_args.extend(["--executable-path", resolved_exec])
 
     env = dict(os.environ)
     env.setdefault("NPM_CONFIG_UPDATE_NOTIFIER", "false")
     env.setdefault("NPM_CONFIG_YES", "true")
     env.setdefault("CI", "1")
+
+    # Prefer pre-installed @playwright/mcp binary when explicitly configured (e.g., Docker image).
+    configured_bin = os.environ.get("PLAYWRIGHT_MCP_BIN", "").strip()
+    if configured_bin:
+        resolved_bin = shutil.which(configured_bin) or configured_bin
+        if sys.platform == "win32" and not resolved_bin.lower().endswith(".exe"):
+            comspec = os.environ.get("COMSPEC", "cmd.exe")
+            return PlaywrightMCPCommand(
+                command=comspec,
+                args=["/c", resolved_bin, *server_args],
+                env=env,
+            )
+        return PlaywrightMCPCommand(command=resolved_bin, args=server_args, env=env)
+
+    mcp_args = ["-y", "@playwright/mcp@latest", *server_args]
 
     if sys.platform == "win32":
         npx_path = shutil.which("npx.cmd") or shutil.which("npx")

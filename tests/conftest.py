@@ -15,6 +15,23 @@ from urllib.request import urlopen
 
 import pytest
 
+_PLAYWRIGHT_SYNC_FIXTURES: frozenset[str] = frozenset({"playwright", "browser", "context", "page"})
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run sync pytest-playwright fixture tests last so sync_playwright's session loop
+    never collides with tests that invoke asyncio.run() directly."""
+    non_pw: list[pytest.Item] = []
+    pw_items: list[pytest.Item] = []
+    for item in items:
+        fixture_names = set(getattr(item, "fixturenames", ()))
+        if fixture_names & _PLAYWRIGHT_SYNC_FIXTURES:
+            pw_items.append(item)
+        else:
+            non_pw.append(item)
+    items[:] = [*non_pw, *pw_items]
+
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "target-app" / "backend"
 FRONTEND_DIR = REPO_ROOT / "target-app" / "frontend"

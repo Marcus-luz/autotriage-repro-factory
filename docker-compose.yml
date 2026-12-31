@@ -1,0 +1,182 @@
+services:
+  target-app-backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.target-app
+    init: true
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - python target-app/backend/reset_seed.py && exec uvicorn main:app --app-dir target-app/backend --host 0.0.0.0 --port 8001
+    environment:
+      TARGET_APP_DB_PATH: /var/lib/target-app/ecommerce.db
+      TARGET_APP_CORS_ORIGINS: http://target-app-frontend:3000,http://localhost:3000,http://127.0.0.1:3000
+    expose:
+      - "8001"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - sandbox-net
+
+  target-app-frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.target-app
+    init: true
+    restart: unless-stopped
+    command:
+      - python
+      - target-app/frontend/serve.py
+    environment:
+      TARGET_APP_FRONTEND_HOST: 0.0.0.0
+      TARGET_APP_FRONTEND_PORT: "3000"
+      TARGET_APP_API_URL: http://target-app-backend:8001
+      TARGET_APP_FRONTEND_QUIET: "1"
+    expose:
+      - "3000"
+    depends_on:
+      target-app-backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/config.js', timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+    networks:
+      - sandbox-net
+
+  factory-runner:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.factory-runner
+    init: true
+    ipc: host
+    restart: "no"
+    depends_on:
+      target-app-backend:
+        condition: service_healthy
+      target-app-frontend:
+        condition: service_healthy
+    environment:
+      TARGET_APP_URL: http://target-app-frontend:3000
+      TARGET_APP_API_URL: http://target-app-backend:8001
+      TARGET_APP_RESET_URL: http://target-app-backend:8001/api/reset
+      PLAYWRIGHT_HEADLESS: "true"
+      PLAYWRIGHT_MCP_BIN: playwright-mcp
+      LANGGRAPH_STRICT_MSGPACK: "true"
+      MAX_REPRO_ATTEMPTS: ${MAX_REPRO_ATTEMPTS:-4}
+      SANDBOX_TEST_TIMEOUT_SECONDS: ${SANDBOX_TEST_TIMEOUT_SECONDS:-45}
+      SCRATCH_RETENTION_HOURS: ${SCRATCH_RETENTION_HOURS:-24}
+      SCRATCH_MAX_ARTIFACT_RUNS: ${SCRATCH_MAX_ARTIFACT_RUNS:-20}
+      SCRATCH_MAX_SPEC_FILES: ${SCRATCH_MAX_SPEC_FILES:-20}
+      CHECKPOINT_DB_PATH: /app/data/checkpoints/factory.db
+      MOCK_BACKLOG_PATH: /app/data/mock_backlog.json
+      TRIAGE_REPORTS_DIR: /app/data/reports
+      E2E_SCRATCH_DIR: /app/e2e/.scratch
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      LLM_PRIMARY_PROVIDER: ${LLM_PRIMARY_PROVIDER:-groq}
+      LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-gemini}
+    volumes:
+      - ./data/reports:/app/data/reports
+      - ./e2e/.scratch:/app/e2e/.scratch
+      - factory-checkpoints:/app/data/checkpoints
+    networks:
+      - sandbox-net
+      - egress-net
+    command:
+      - python
+      - -m
+      - orchestrator.cli
+      - --help
+
+  factory-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.factory-runner
+    init: true
+    ipc: host
+    restart: unless-stopped
+    depends_on:
+      target-app-backend:
+        condition: service_healthy
+      target-app-frontend:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      FACTORY_API_HOST: 0.0.0.0
+      FACTORY_API_PORT: "8000"
+      FACTORY_DB_PATH: /app/data/checkpoints/factory.db
+      FACTORY_CORS_ORIGINS: ${FACTORY_CORS_ORIGINS:-http://127.0.0.1:8000,http://localhost:8000}
+      TARGET_APP_URL: http://target-app-frontend:3000
+      TARGET_APP_API_URL: http://target-app-backend:8001
+      TARGET_APP_RESET_URL: http://target-app-backend:8001/api/reset
+      PLAYWRIGHT_HEADLESS: "true"
+      PLAYWRIGHT_MCP_BIN: playwright-mcp
+      LANGGRAPH_STRICT_MSGPACK: "true"
+      MAX_REPRO_ATTEMPTS: ${MAX_REPRO_ATTEMPTS:-4}
+      SANDBOX_TEST_TIMEOUT_SECONDS: ${SANDBOX_TEST_TIMEOUT_SECONDS:-45}
+      SCRATCH_RETENTION_HOURS: ${SCRATCH_RETENTION_HOURS:-24}
+      SCRATCH_MAX_ARTIFACT_RUNS: ${SCRATCH_MAX_ARTIFACT_RUNS:-20}
+      SCRATCH_MAX_SPEC_FILES: ${SCRATCH_MAX_SPEC_FILES:-20}
+      CHECKPOINT_DB_PATH: /app/data/checkpoints/factory.db
+      MOCK_BACKLOG_PATH: /app/data/mock_backlog.json
+      TRIAGE_REPORTS_DIR: /app/data/reports
+      E2E_SCRATCH_DIR: /app/e2e/.scratch
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      LLM_PRIMARY_PROVIDER: ${LLM_PRIMARY_PROVIDER:-groq}
+      LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-gemini}
+    volumes:
+      - ./data/reports:/app/data/reports
+      - ./e2e/.scratch:/app/e2e/.scratch
+      - factory-checkpoints:/app/data/checkpoints
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 8s
+    networks:
+      - sandbox-net
+      - egress-net
+    command:
+      - uvicorn
+      - api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+
+networks:
+  sandbox-net:
+    driver: bridge
+    internal: true
+  egress-net:
+    driver: bridge
+
+volumes:
+  factory-checkpoints:

@@ -151,6 +151,13 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.post("/api/reset")
+def reset_target_state() -> dict[str, str]:
+    """Reset and re-seed the target-app SQLite state deterministically (sandbox internal use)."""
+    reset_database()
+    return {"status": "reset"}
+
+
 @app.get("/api/products", response_model=list[Product])
 def list_products(
     q: str | None = Query(default=None, description="Termo de busca por nome ou categoria"),
