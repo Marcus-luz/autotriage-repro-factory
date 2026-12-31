@@ -81,7 +81,7 @@ export function ProofMetricsStrip({ evals, loading, error }: ProofMetricsStripPr
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
               Benchmark Auditável
             </p>
             <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.025em] text-ink sm:text-3xl">
@@ -113,7 +113,7 @@ export function ProofMetricsStrip({ evals, loading, error }: ProofMetricsStripPr
             <CardContent className="pt-6">
               <div className="flex items-center justify-between text-ink-muted">
                 <span className="text-xs font-medium text-ink-secondary">Cenários Avaliados</span>
-                <Activity className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                <Activity className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
               </div>
               <p className="mt-3 font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums">
                 {totalScenarios}
@@ -143,7 +143,7 @@ export function ProofMetricsStrip({ evals, loading, error }: ProofMetricsStripPr
             <CardContent className="pt-6">
               <div className="flex items-center justify-between text-ink-muted">
                 <span className="text-xs font-medium text-ink-secondary">Precisão em Early Exit</span>
-                <Zap className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                <Zap className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
               </div>
               <p className="mt-3 font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums">
                 {earlyExitRate}
@@ -158,10 +158,10 @@ export function ProofMetricsStrip({ evals, loading, error }: ProofMetricsStripPr
             <CardContent className="pt-6">
               <div className="flex items-center justify-between text-ink-muted">
                 <span className="text-xs font-medium text-ink-secondary">Testes Automatizados</span>
-                <CheckCircle2 className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                <CheckCircle2 className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
               </div>
               <p className="mt-3 font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums">
-                59+
+                64+
               </p>
               <p className="mt-1 text-xs text-ink-secondary">
                 Unitários, isolamento multi-tenant, FastMCP e E2E CI

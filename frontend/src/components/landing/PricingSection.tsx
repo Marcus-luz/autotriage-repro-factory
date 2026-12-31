@@ -76,7 +76,7 @@ export function PricingSection() {
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
               Planos &amp; Escala (SaaS Tiers)
             </p>
             <h2 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-ink sm:text-3xl">
@@ -103,7 +103,7 @@ export function PricingSection() {
               className={cn(
                 "flex flex-col justify-between",
                 tier.highlighted &&
-                  "border-[#4F46E5] ring-1 ring-[#4F46E5]/20 dark:border-[#6366F1]",
+                  "border-[#0D9488] ring-1 ring-[#0D9488]/20 dark:border-[#14B8A6]",
               )}
             >
               <div>
@@ -111,7 +111,7 @@ export function PricingSection() {
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-lg">{tier.name}</CardTitle>
                     <div className="flex items-center gap-1.5">
-                      {tier.highlighted && <Badge variant="indigo">Recomendado</Badge>}
+                      {tier.highlighted && <Badge variant="brand">Recomendado</Badge>}
                       <Badge variant="secondary" className="font-mono text-[11px]">
                         {tier.isolation}
                       </Badge>
@@ -138,7 +138,7 @@ export function PricingSection() {
                   <ul className="space-y-2.5 text-sm text-ink-secondary">
                     {tier.features.map((feature) => (
                       <li key={feature} className="flex items-start gap-2.5">
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5] dark:text-[#818CF8]" />
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9488] dark:text-[#2DD4BF]" />
                         <span className="leading-snug">{feature}</span>
                       </li>
                     ))}

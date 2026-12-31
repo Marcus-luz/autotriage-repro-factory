@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   Download,
@@ -16,10 +15,10 @@ import {
   Film,
   Image as ImageIcon,
   Loader2,
-  MinusCircle,
+  Minus,
   ShieldAlert,
   ShieldCheck,
-  XCircle,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -144,20 +143,90 @@ function computeStepperStates(
   return result;
 }
 
-function StepIcon({ state }: { state: StepVisualState }) {
+function resolveNodeVisuals(
+  state: StepVisualState,
+  stageKey: Exclude<ReportStage, "queued">,
+  reportStatus: ReportDetailResponse["status"],
+): {
+  circleClass: string;
+  labelClass: string;
+  icon: "check" | "loader" | "minus" | "x" | "number";
+} {
   if (state === "completed") {
-    return <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />;
+    if (stageKey === "verdict") {
+      if (reportStatus === "CONFIRMED") {
+        return {
+          circleClass: "bg-[#10B981] text-white ring-4 ring-[#10B981]/15 shadow-xs",
+          labelClass: "text-emerald-700 dark:text-emerald-400",
+          icon: "check",
+        };
+      }
+      if (reportStatus === "DUPLICATE") {
+        return {
+          circleClass: "bg-[#0284C7] text-white ring-4 ring-[#0284C7]/15 shadow-xs",
+          labelClass: "text-[#0369A1] dark:text-[#38BDF8]",
+          icon: "check",
+        };
+      }
+      if (reportStatus === "NEEDS_HUMAN_TRIAGE") {
+        return {
+          circleClass: "bg-[#F59E0B] text-white ring-4 ring-[#F59E0B]/15 shadow-xs",
+          labelClass: "text-amber-700 dark:text-amber-400",
+          icon: "check",
+        };
+      }
+    }
+    return {
+      circleClass: "bg-[#0D9488] text-white shadow-xs",
+      labelClass: "text-ink",
+      icon: "check",
+    };
   }
+
   if (state === "active") {
-    return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#4F46E5] dark:text-[#818CF8]" />;
+    return {
+      circleClass:
+        "bg-[#0D9488] text-white ring-4 ring-[#0D9488]/25 shadow-[0_0_0_1px_rgba(13,148,136,0.35)]",
+      labelClass: "text-[#0D9488] dark:text-[#2DD4BF]",
+      icon: "loader",
+    };
   }
+
   if (state === "skipped") {
-    return <MinusCircle className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />;
+    return {
+      circleClass:
+        "border-2 border-[#0284C7] bg-surface text-[#0284C7] dark:border-[#38BDF8] dark:text-[#38BDF8]",
+      labelClass: "text-[#0369A1] dark:text-[#38BDF8]",
+      icon: "minus",
+    };
   }
+
   if (state === "failed") {
-    return <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />;
+    return {
+      circleClass: "bg-[#EF4444] text-white ring-4 ring-[#EF4444]/15 shadow-xs",
+      labelClass: "text-red-700 dark:text-red-400",
+      icon: "x",
+    };
   }
-  return <Clock className="h-4 w-4 shrink-0 text-ink-muted" />;
+
+  return {
+    circleClass: "border-2 border-hairline bg-surface text-ink-muted",
+    labelClass: "text-ink-muted",
+    icon: "number",
+  };
+}
+
+function resolveConnectorClass(prevState: StepVisualState, nextState: StepVisualState): string {
+  if (prevState === "skipped" || nextState === "skipped") {
+    return "border-t-2 border-dashed border-[#0284C7]/50 bg-transparent h-0";
+  }
+  if (nextState === "failed") {
+    return "h-[2px] bg-[#EF4444]/70";
+  }
+  if (prevState === "completed" && (nextState === "completed" || nextState === "active")) {
+    return "h-[2px] bg-[#0D9488]";
+  }
+  return "h-[2px] bg-hairline";
 }
 
 export function InvestigationRoomPage() {
@@ -310,7 +379,7 @@ export function InvestigationRoomPage() {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
         <Card>
           <CardContent className="flex items-center justify-center gap-2.5 py-16 text-sm text-ink-secondary">
-            <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#0D9488]" />
             Carregando sala de investigação...
           </CardContent>
         </Card>
@@ -394,7 +463,7 @@ export function InvestigationRoomPage() {
 
           <div className="flex items-center gap-2">
             {!detail.is_terminal && (
-              <Badge variant="indigo" className="font-mono text-[10.5px]">
+              <Badge variant="brand" className="font-mono text-[10.5px]">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 Polling 1.5s ativo
               </Badge>
@@ -495,38 +564,102 @@ export function InvestigationRoomPage() {
         </div>
       </div>
 
-      {/* Real-Time Horizontal Stepper */}
+      {/* Real-Time Technical Connected-Node Pipeline Stepper */}
       <Card className="mt-5">
-        <CardContent className="p-4 pt-4">
+        <CardContent className="px-5 py-5 pt-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-ink-muted">
+              Pipeline de Reprodução
+            </span>
+            <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
+              {detail.status === "DUPLICATE"
+                ? "Early Exit · 0 sessões de navegador"
+                : `${detail.attempt_count}/${detail.max_attempts} tentativa(s) no sandbox`}
+            </span>
+          </div>
+
           <ol
             aria-label="Progresso das etapas da investigação"
-            className="grid grid-cols-1 gap-2 sm:grid-cols-5"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-5 sm:gap-0"
           >
             {STEPPER_STAGES.map((step, index) => {
               const info = stepperStates[step.key];
+              const prevInfo = index > 0 ? stepperStates[STEPPER_STAGES[index - 1].key] : null;
+              const nextInfo =
+                index < STEPPER_STAGES.length - 1
+                  ? stepperStates[STEPPER_STAGES[index + 1].key]
+                  : null;
+              const visuals = resolveNodeVisuals(info.state, step.key, detail.status);
+
               return (
                 <li
                   key={step.key}
                   data-testid={`stepper-stage-${step.key}`}
                   data-stage-state={info.state}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors",
-                    info.state === "active" &&
-                      "border-[#4F46E5] bg-[#4F46E5]/[0.06] dark:border-[#818CF8] dark:bg-[#4F46E5]/15",
-                    info.state === "completed" && "border-hairline bg-surface",
-                    info.state === "skipped" &&
-                      "border-violet-500/25 bg-violet-500/[0.05] dark:bg-violet-500/10",
-                    info.state === "failed" &&
-                      "border-red-500/30 bg-red-500/[0.06] dark:bg-red-500/10",
-                    info.state === "upcoming" && "border-hairline bg-surface-muted/40 opacity-75",
-                  )}
+                  className="relative flex items-start gap-3 sm:flex-col sm:items-center sm:gap-0 sm:px-2 sm:text-center"
                 >
-                  <StepIcon state={info.state} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-ink">
-                      {index + 1}. {step.label}
+                  {/* Desktop Left Connecting Rail */}
+                  {prevInfo && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute right-1/2 top-4 hidden w-1/2 -translate-y-1/2 sm:block",
+                        resolveConnectorClass(prevInfo.state, info.state),
+                      )}
+                    />
+                  )}
+
+                  {/* Desktop Right Connecting Rail */}
+                  {nextInfo && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute left-1/2 top-4 hidden w-1/2 -translate-y-1/2 sm:block",
+                        resolveConnectorClass(info.state, nextInfo.state),
+                      )}
+                    />
+                  )}
+
+                  {/* Mobile Vertical Connecting Rail */}
+                  {nextInfo && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute left-[15px] top-8 -bottom-4 w-[2px] sm:hidden",
+                        info.state === "completed" &&
+                          (nextInfo.state === "completed" || nextInfo.state === "active")
+                          ? "bg-[#0D9488]"
+                          : info.state === "skipped" || nextInfo.state === "skipped"
+                            ? "w-0 border-l-2 border-dashed border-[#0284C7]/50 bg-transparent"
+                            : "bg-hairline",
+                      )}
+                    />
+                  )}
+
+                  {/* Circular Filled Node */}
+                  <span
+                    className={cn(
+                      "relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all",
+                      visuals.circleClass,
+                    )}
+                  >
+                    {visuals.icon === "check" && <Check className="h-4 w-4 stroke-[2.5]" />}
+                    {visuals.icon === "loader" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {visuals.icon === "minus" && <Minus className="h-3.5 w-3.5 stroke-[2.5]" />}
+                    {visuals.icon === "x" && <X className="h-4 w-4 stroke-[2.5]" />}
+                    {visuals.icon === "number" && (
+                      <span className="font-mono text-xs font-semibold tabular-nums">
+                        {index + 1}
+                      </span>
+                    )}
+                  </span>
+
+                  {/* Clean Labels Below Node (Desktop) / Right of Node (Mobile) */}
+                  <div className="min-w-0 pt-0.5 sm:mt-2.5 sm:pt-0">
+                    <p className={cn("truncate text-xs font-semibold", visuals.labelClass)}>
+                      {step.label}
                     </p>
-                    <p className="truncate font-mono text-[10.5px] text-ink-secondary">
+                    <p className="mt-0.5 truncate font-mono text-[10.5px] text-ink-secondary">
                       {info.caption}
                     </p>
                   </div>
@@ -571,7 +704,7 @@ export function InvestigationRoomPage() {
             <Card
               className={cn(
                 detail.status === "CONFIRMED" && "border-emerald-500/40",
-                detail.status === "DUPLICATE" && "border-violet-500/40",
+                detail.status === "DUPLICATE" && "border-[#0284C7]/40",
                 detail.status === "NEEDS_HUMAN_TRIAGE" && "border-amber-500/40",
                 detail.status === "FAILED" && "border-red-500/40",
               )}
@@ -590,7 +723,7 @@ export function InvestigationRoomPage() {
                   </CardTitle>
 
                   {detail.qa_verdict && (
-                    <Badge variant="indigo" className="font-mono text-[10.5px]">
+                    <Badge variant="brand" className="font-mono text-[10.5px]">
                       Independent QA Judge · Contexto Isolado
                     </Badge>
                   )}
@@ -787,7 +920,7 @@ export function InvestigationRoomPage() {
 
                 {specTextState.loading ? (
                   <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-[#0D9488]" />
                     Carregando código de teste autenticado...
                   </div>
                 ) : specTextState.error ? (
@@ -857,7 +990,7 @@ export function InvestigationRoomPage() {
                       <CardContent className="p-4 pt-4">
                         {screenshotBlobState.loading ? (
                           <div className="flex h-52 items-center justify-center gap-2 text-xs text-ink-secondary">
-                            <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+                            <Loader2 className="h-4 w-4 animate-spin text-[#0D9488]" />
                             Carregando imagem com X-Tenant-ID...
                           </div>
                         ) : screenshotBlobState.error ? (
@@ -902,7 +1035,7 @@ export function InvestigationRoomPage() {
                       <CardContent className="p-4 pt-4">
                         {videoBlobState.loading ? (
                           <div className="flex h-52 items-center justify-center gap-2 text-xs text-ink-secondary">
-                            <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+                            <Loader2 className="h-4 w-4 animate-spin text-[#0D9488]" />
                             Carregando vídeo...
                           </div>
                         ) : videoBlobState.objectUrl ? (
@@ -941,7 +1074,7 @@ export function InvestigationRoomPage() {
                           onClick={() => void handleDownload(traceArt)}
                           disabled={downloadingName === traceArt.name}
                         >
-                          <FileArchive className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                          <FileArchive className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                           Baixar {traceArt.name} ({formatBytes(traceArt.size_bytes)})
                         </Button>
                       )}
@@ -951,7 +1084,7 @@ export function InvestigationRoomPage() {
                           onClick={() => void handleDownload(reportJsonArt)}
                           disabled={downloadingName === reportJsonArt.name}
                         >
-                          <FileJson className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                          <FileJson className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
                           Baixar Manifesto JSON ({formatBytes(reportJsonArt.size_bytes)})
                         </Button>
                       )}
@@ -993,7 +1126,7 @@ export function InvestigationRoomPage() {
                 <CardContent className="pt-6">
                   {markdownTextState.loading ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-ink-secondary">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+                      <Loader2 className="h-4 w-4 animate-spin text-[#0D9488]" />
                       Renderizando relatório Markdown...
                     </div>
                   ) : markdownTextState.error ? (
@@ -1050,7 +1183,7 @@ export function InvestigationRoomPage() {
                             );
                           },
                           blockquote: ({ children }) => (
-                            <blockquote className="border-l-2 border-[#4F46E5] pl-3 italic text-ink-secondary">
+                            <blockquote className="border-l-2 border-[#0D9488] pl-3 italic text-ink-secondary">
                               {children}
                             </blockquote>
                           ),

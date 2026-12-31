@@ -1,18 +1,19 @@
 import { ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
-import { BrandMark } from "@/components/landing/Navbar";
+import { AutoTriageLogo } from "@/components/brand/AutoTriageLogo";
 
 export function Footer() {
   return (
     <footer className="bg-canvas">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <div className="flex flex-col gap-1.5">
-          <div className="inline-flex items-center gap-2 text-ink">
-            <BrandMark className="h-6 w-6" />
-            <span className="text-sm font-semibold tracking-tight">
-              AutoTriage &amp; Repro Factory
-            </span>
-          </div>
+          <Link
+            to="/"
+            aria-label="AutoTriage Repro Factory"
+            className="inline-flex w-fit items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]/50"
+          >
+            <AutoTriageLogo variant="full" size="sm" showBadge badgeLabel="REPRO FACTORY" />
+          </Link>
           <p className="text-xs text-ink-muted">
             Fábrica autônoma de triagem e reprodução determinística de bugs E2E · 100% Free Tier.
           </p>

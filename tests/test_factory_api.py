@@ -225,7 +225,13 @@ def test_health_and_presets_endpoints_and_spa_routing(tmp_path: Path) -> None:
                 assert spa_resp.status_code == 200, f"SPA route failed: {spa_route}"
                 assert "text/html" in spa_resp.headers["content-type"]
                 assert '<div id="root"></div>' in spa_resp.text
-                assert 'rel="icon"' in spa_resp.text
+                assert 'href="/favicon.svg"' in spa_resp.text
+
+            # Vector favicon must be served directly with image/svg+xml.
+            favicon_resp = await client.get("/favicon.svg")
+            assert favicon_resp.status_code == 200
+            assert "image/svg+xml" in favicon_resp.headers["content-type"]
+            assert "<svg" in favicon_resp.text
 
             # Built Vite assets must be served from /assets/*.
             js_resp = await client.get(f"/assets/{built_js[0]}")

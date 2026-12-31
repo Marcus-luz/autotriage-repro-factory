@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 const STATUS_CONFIG: Record<
   ReportStatus,
   {
-    variant: "confirmed" | "duplicate" | "triage" | "failed" | "indigo" | "secondary";
+    variant: "confirmed" | "duplicate" | "triage" | "failed" | "brand" | "secondary";
     dotClass: string;
     pulse: boolean;
     label: string;
@@ -19,7 +19,7 @@ const STATUS_CONFIG: Record<
   },
   DUPLICATE: {
     variant: "duplicate",
-    dotClass: "bg-violet-500",
+    dotClass: "bg-[#0284C7] dark:bg-[#38BDF8]",
     pulse: false,
     label: "DUPLICATE",
   },
@@ -42,26 +42,26 @@ const STATUS_CONFIG: Record<
     label: "QUEUED",
   },
   TRIAGING: {
-    variant: "indigo",
-    dotClass: "bg-[#4F46E5] dark:bg-[#818CF8]",
+    variant: "brand",
+    dotClass: "bg-[#0D9488] dark:bg-[#2DD4BF]",
     pulse: true,
     label: "TRIAGING",
   },
   REPRODUCING: {
-    variant: "indigo",
-    dotClass: "bg-[#4F46E5] dark:bg-[#818CF8]",
+    variant: "brand",
+    dotClass: "bg-[#0D9488] dark:bg-[#2DD4BF]",
     pulse: true,
     label: "REPRODUCING",
   },
   WRITING_TEST: {
-    variant: "indigo",
-    dotClass: "bg-[#4F46E5] dark:bg-[#818CF8]",
+    variant: "brand",
+    dotClass: "bg-[#0D9488] dark:bg-[#2DD4BF]",
     pulse: true,
     label: "WRITING_TEST",
   },
   JUDGING: {
-    variant: "indigo",
-    dotClass: "bg-[#4F46E5] dark:bg-[#818CF8]",
+    variant: "brand",
+    dotClass: "bg-[#0D9488] dark:bg-[#2DD4BF]",
     pulse: true,
     label: "JUDGING",
   },

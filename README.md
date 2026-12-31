@@ -1,16 +1,20 @@
-# AutoTriage & Repro Factory
+<div align="center">
+  <img src="docs/assets/autotriage-logo.svg" alt="AutoTriage Repro Factory Logo" width="84" height="84" />
+  <h1>AutoTriage &amp; Repro Factory</h1>
+  <p><strong>Plataforma SaaS multiagente de triagem e reprodução determinística de bugs E2E: sem alucinações, sem Vision LLM caro e 100% em Free Tier.</strong></p>
 
-[![CI: Quality, Unit & E2E Sandbox](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml)
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
-![React 19](https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
-![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C)
-![FastMCP](https://img.shields.io/badge/FastMCP-MCP%20Tools-6366F1)
-![Playwright](https://img.shields.io/badge/Playwright-Chromium%20Sandbox-2EAD33?logo=playwright&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Multi--Stage%20Sandbox-2496ED?logo=docker&logoColor=white)
-![Cost](https://img.shields.io/badge/Custo%20Alvo-100%25%20Free%20Tier%20(US%24%200.00)-10B981)
-
-> **Plataforma SaaS multiagente de triagem e reprodução determinística de bugs E2E: sem alucinações, sem Vision LLM caro e 100% em Free Tier.**
+  <p>
+    <a href="https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml"><img src="https://github.com/Marcus-luz/autotriage-repro-factory/actions/workflows/ci.yml/badge.svg" alt="CI: Quality, Unit &amp; E2E Sandbox" /></a>
+    <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" alt="Python 3.12" />
+    <img src="https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&amp;logoColor=black" alt="React 19" />
+    <img src="https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C" alt="LangGraph" />
+    <img src="https://img.shields.io/badge/FastMCP-MCP%20Tools-0D9488" alt="FastMCP" />
+    <img src="https://img.shields.io/badge/Playwright-Chromium%20Sandbox-2EAD33?logo=playwright&amp;logoColor=white" alt="Playwright" />
+    <img src="https://img.shields.io/badge/Docker-Multi--Stage%20Sandbox-2496ED?logo=docker&amp;logoColor=white" alt="Docker" />
+    <img src="https://img.shields.io/badge/Custo%20Alvo-100%25%20Free%20Tier%20(US%24%200.00)-10B981" alt="Cost" />
+  </p>
+</div>
 
 ---
 
@@ -228,7 +232,7 @@ autotriage-repro-factory/
 ├── target-app/                     # Mini E-Commerce autocontido com cenários semeados + reset_seed.py
 ├── evals/                          # Dataset (14 cenários), CLI mock/live e resultados (latest.json/.md)
 ├── scripts/                        # Utilitários reprodutíveis (captura de previews em docs/assets/)
-├── docs/                           # PDD oficial e ativos visuais (landing-preview.png, dashboard-preview.png)
+├── docs/                           # PDD oficial e ativos de marca (autotriage-logo.svg, landing-preview.png, dashboard-preview.png)
 ├── e2e/.scratch/                   # Sandbox descartável para specs .py e artefatos Playwright
 └── tests/                          # Suíte Pytest (fundação, target-app, MCP, orquestrador, API, SaaS, evals)
 ```

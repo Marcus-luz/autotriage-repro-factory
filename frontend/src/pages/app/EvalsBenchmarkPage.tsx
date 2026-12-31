@@ -188,10 +188,10 @@ function EfficiencyTooltip({
     <div className="rounded-lg border border-hairline bg-surface px-3 py-2 text-xs shadow-md">
       <p className="font-semibold text-ink">{row.label}</p>
       <div className="mt-1.5 space-y-1 font-mono text-[11px] tabular-nums">
-        <p className="text-[#4F46E5] dark:text-[#818CF8]">
+        <p className="text-[#0D9488] dark:text-[#2DD4BF]">
           Tentativas médias: {row.avgAttempts.toFixed(2)} / {maxAttempts}
         </p>
-        <p className="text-violet-600 dark:text-violet-400">
+        <p className="text-[#0284C7] dark:text-[#38BDF8]">
           Tokens médios: {formatTokens(row.avgTokens)}
         </p>
         <p className="text-ink-muted">Latência média: {formatLatency(row.avgLatency)}</p>
@@ -247,8 +247,8 @@ export function EvalsBenchmarkPage() {
       tick: isDark ? "#a1a1aa" : "#52525b",
       passedBar: isDark ? "#34d399" : "#10b981",
       totalBar: isDark ? "#3f3f46" : "#d4d4d8",
-      attemptsBar: isDark ? "#818cf8" : "#4f46e5",
-      tokensBar: isDark ? "#a78bfa" : "#7c3aed",
+      attemptsBar: isDark ? "#2dd4bf" : "#0d9488",
+      tokensBar: isDark ? "#38bdf8" : "#0284c7",
       cursorFill: isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(9, 9, 11, 0.04)",
     }),
     [isDark],
@@ -397,7 +397,7 @@ export function EvalsBenchmarkPage() {
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
         <Card data-testid="evals-empty-state">
           <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-surface-muted text-[#4F46E5] dark:text-[#818CF8]">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-surface-muted text-[#0D9488] dark:text-[#2DD4BF]">
               <BarChart3 className="h-5 w-5" />
             </span>
             <Badge variant="outline" className="mt-4 font-mono text-[10.5px]">
@@ -450,11 +450,11 @@ export function EvalsBenchmarkPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8]">
+            <span className="font-mono text-xs font-medium uppercase tracking-wider text-[#0D9488] dark:text-[#2DD4BF]">
               Control Plane
             </span>
             <Badge
-              variant={evals.mode === "live" ? "confirmed" : "indigo"}
+              variant={evals.mode === "live" ? "confirmed" : "brand"}
               className="font-mono text-[10.5px]"
               data-testid="evals-mode-badge"
             >
@@ -499,7 +499,7 @@ export function EvalsBenchmarkPage() {
           <CardContent className="pt-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink-secondary">Taxa Global de Acerto</span>
-              <Activity className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+              <Activity className="h-4 w-4 text-[#0D9488] dark:text-[#2DD4BF]" />
             </div>
             <p
               data-testid="eval-kpi-accuracy"
@@ -539,7 +539,7 @@ export function EvalsBenchmarkPage() {
               <span className="text-xs font-medium text-ink-secondary">
                 Precisão em Duplicatas
               </span>
-              <Zap className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              <Zap className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
             </div>
             <p
               data-testid="eval-kpi-duplicates"
@@ -763,7 +763,7 @@ export function EvalsBenchmarkPage() {
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Filtrar por ID ou título..."
                 aria-label="Filtrar cenários por ID ou título"
-                className="w-full rounded-lg border border-hairline bg-canvas py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20"
+                className="w-full rounded-lg border border-hairline bg-canvas py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
               />
             </div>
           </div>
@@ -787,7 +787,7 @@ export function EvalsBenchmarkPage() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                   categoryFilter === "ALL"
-                    ? "border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5] dark:border-[#818CF8]/50 dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
+                    ? "border-[#0D9488] bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/50 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]"
                     : "border-hairline bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink",
                 )}
               >
@@ -809,7 +809,7 @@ export function EvalsBenchmarkPage() {
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                       active
-                        ? "border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5] dark:border-[#818CF8]/50 dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
+                        ? "border-[#0D9488] bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/50 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]"
                         : "border-hairline bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink",
                     )}
                   >
@@ -840,7 +840,7 @@ export function EvalsBenchmarkPage() {
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                       active
-                        ? "border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5] dark:border-[#818CF8]/50 dark:bg-[#4F46E5]/20 dark:text-[#A5B4FC]"
+                        ? "border-[#0D9488] bg-[#0D9488]/10 text-[#0F766E] dark:border-[#2DD4BF]/50 dark:bg-[#0D9488]/20 dark:text-[#5EEAD4]"
                         : "border-hairline bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink",
                     )}
                   >
