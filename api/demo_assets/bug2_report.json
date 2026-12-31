@@ -1,0 +1,11 @@
+{
+  "report_id": "REP-DEMO-2026-BUG2",
+  "status": "CONFIRMED",
+  "severity": "high",
+  "target_route": "/products",
+  "attempt_count": 1,
+  "max_attempts": 4,
+  "test_exit_code": 1,
+  "summary": "Busca por '%' em /products dispara HTTP 500 Internal Server Error no back-end.",
+  "qa_decision": "CONFIRMED"
+}

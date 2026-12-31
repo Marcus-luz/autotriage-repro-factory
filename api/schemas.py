@@ -13,6 +13,7 @@ DEFAULT_TENANT_ID = "default"
 
 WorkspacePlan = Literal["Starter", "Pro", "Enterprise"]
 IsolationModel = Literal["Pool", "Bridge", "Silo"]
+ExecutionMode = Literal["cloud_demo", "live_sandbox"]
 
 ReportStatus = Literal[
     "QUEUED",
@@ -121,6 +122,7 @@ class HealthResponse(BaseModel):
     """Operational readiness and governance summary returned by GET /health."""
 
     status: Literal["ok"] = "ok"
+    execution_mode: ExecutionMode = "live_sandbox"
     max_repro_attempts: int = Field(ge=1)
     target_app_url: str
     active_jobs: int = Field(ge=0)

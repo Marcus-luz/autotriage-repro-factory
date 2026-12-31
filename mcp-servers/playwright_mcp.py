@@ -10,6 +10,8 @@ from pathlib import Path
 
 from fastmcp.client.transports import StdioTransport
 
+DEFAULT_PLAYWRIGHT_MCP_CONFIG_PATH = Path(__file__).resolve().parent / "playwright-mcp.config.json"
+
 
 @dataclass(frozen=True)
 class PlaywrightMCPCommand:
@@ -98,6 +100,13 @@ def build_playwright_mcp_command(
     if resolved_exec:
         server_args.extend(["--executable-path", resolved_exec])
 
+    configured_config = os.environ.get("PLAYWRIGHT_MCP_CONFIG", "").strip()
+    config_path = (
+        Path(configured_config) if configured_config else DEFAULT_PLAYWRIGHT_MCP_CONFIG_PATH
+    )
+    if resolved_browser == "chromium" and config_path.is_file():
+        server_args.extend(["--config", str(config_path)])
+
     env = dict(os.environ)
     env.setdefault("NPM_CONFIG_UPDATE_NOTIFIER", "false")
     env.setdefault("NPM_CONFIG_YES", "true")
@@ -109,9 +118,13 @@ def build_playwright_mcp_command(
         resolved_bin = shutil.which(configured_bin) or configured_bin
         if sys.platform == "win32" and not resolved_bin.lower().endswith(".exe"):
             comspec = os.environ.get("COMSPEC", "cmd.exe")
+            bin_name = Path(resolved_bin).name
+            safe_bin = (
+                bin_name if (" " in resolved_bin and shutil.which(bin_name)) else resolved_bin
+            )
             return PlaywrightMCPCommand(
                 command=comspec,
-                args=["/c", resolved_bin, *server_args],
+                args=["/c", safe_bin, *server_args],
                 env=env,
             )
         return PlaywrightMCPCommand(command=resolved_bin, args=server_args, env=env)
@@ -123,7 +136,9 @@ def build_playwright_mcp_command(
         if npx_path and npx_path.lower().endswith(".exe"):
             return PlaywrightMCPCommand(command=npx_path, args=mcp_args, env=env)
         comspec = os.environ.get("COMSPEC", "cmd.exe")
-        npx_entry = npx_path or "npx"
+        # Avoid spaces in the executable token passed to cmd.exe /c so cmd.exe never
+        # strips outer quotes when subsequent arguments (e.g. --config) also contain spaces.
+        npx_entry = "npx.cmd" if (npx_path and " " in npx_path) else (npx_path or "npx")
         return PlaywrightMCPCommand(
             command=comspec,
             args=["/c", npx_entry, *mcp_args],

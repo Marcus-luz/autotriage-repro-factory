@@ -166,7 +166,10 @@ def _render_target_app_failure_media(output_png_path: Path, output_webm_path: Pa
     video_dir = output_webm_path.parent / "_video_capture"
     video_dir.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--disable-gpu", "--disable-dev-shm-usage"],
+        )
         try:
             context = browser.new_context(
                 viewport={"width": 960, "height": 540},
@@ -554,7 +557,10 @@ def capture_preview(
                 )
 
                 with sync_playwright() as p:
-                    browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+                    browser = p.chromium.launch(
+                        headless=True,
+                        args=["--disable-gpu", "--disable-dev-shm-usage"],
+                    )
                     try:
                         page: Page = browser.new_page(
                             viewport={"width": 1440, "height": 960},

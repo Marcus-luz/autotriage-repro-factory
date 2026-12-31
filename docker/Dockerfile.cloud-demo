@@ -1,0 +1,39 @@
+# Lightweight Python-only Cloud Demo image for Render Free (<= 512 MB RAM, no Node, no Chromium)
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    PORT=8000 \
+    PUBLIC_DEMO_MODE=true \
+    FACTORY_DB_PATH=/app/data/factory.db \
+    TRIAGE_REPORTS_DIR=/app/data/reports \
+    E2E_SCRATCH_DIR=/app/e2e/.scratch
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock README.md /app/
+
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY api /app/api
+COPY orchestrator /app/orchestrator
+COPY mcp-servers /app/mcp-servers
+COPY evals /app/evals
+COPY data/mock_backlog.json /app/data/mock_backlog.json
+COPY e2e/.scratch/.gitkeep /app/e2e/.scratch/.gitkeep
+
+RUN uv sync --frozen --no-dev \
+    && useradd --create-home --shell /bin/sh factory \
+    && mkdir -p /app/data/reports /app/data/checkpoints /app/e2e/.scratch \
+    && chown -R factory:factory /app/data /app/e2e/.scratch
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+EXPOSE 8000
+
+USER factory
+
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

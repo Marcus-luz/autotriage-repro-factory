@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: autotriage-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./docker/Dockerfile.cloud-demo
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PUBLIC_DEMO_MODE
+        value: "true"
+      - key: RATE_LIMIT_REPORTS_PER_MINUTE
+        value: "5"
+      - key: MAX_REPRO_ATTEMPTS
+        value: "4"
+      - key: ALLOWED_TARGET_HOSTS
+        value: "127.0.0.1,localhost,target-app-frontend,target-app-backend"
+      - key: TARGET_APP_URL
+        value: "http://target-app-frontend:3000"
+      # Atualize com a URL final do frontend na Vercel (lista separada por virgula).
+      - key: CORS_ORIGINS
+        value: "http://localhost:5173,http://127.0.0.1:5173"

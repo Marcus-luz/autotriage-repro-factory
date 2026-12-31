@@ -243,6 +243,102 @@ class ReportStore:
             )
             await conn.commit()
 
+    async def count_reports(self) -> int:
+        """Return total number of persisted report executions across all workspaces."""
+        async with (
+            self._connect() as conn,
+            conn.execute("SELECT COUNT(*) AS cnt FROM api_reports;") as cursor,
+        ):
+            row = await cursor.fetchone()
+        return int(row["cnt"] or 0) if row is not None else 0
+
+    async def insert_seeded_report(
+        self,
+        *,
+        report_id: str,
+        tenant_id: str,
+        raw_report: str,
+        target_url: str,
+        status: ReportStatus,
+        current_stage: ReportStage,
+        attempt_count: int,
+        max_attempts: int,
+        triage: TriageResult | None,
+        attempts: list[ReproAttempt],
+        qa_verdict: QAVerdict | None,
+        stage_history: list[StageEvent],
+        input_tokens: int,
+        output_tokens: int,
+        total_tokens: int,
+        llm_calls_count: int,
+        test_exit_code: int | None,
+        artifacts: list[ArtifactInfo],
+        artifact_map: Mapping[str, str],
+        created_at: str,
+        updated_at: str,
+    ) -> bool:
+        """Idempotently insert a pre-completed demo report record (no-op if report_id exists)."""
+        resolved_tenant = tenant_id.strip() or DEFAULT_TENANT_ID
+        async with self._connect() as conn:
+            cursor = await conn.execute(
+                """
+                INSERT OR IGNORE INTO api_reports (
+                    report_id,
+                    tenant_id,
+                    raw_report,
+                    target_url,
+                    status,
+                    current_stage,
+                    severity,
+                    attempt_count,
+                    max_attempts,
+                    input_tokens,
+                    output_tokens,
+                    total_tokens,
+                    llm_calls_count,
+                    test_exit_code,
+                    triage_json,
+                    attempts_json,
+                    qa_verdict_json,
+                    stage_history_json,
+                    artifacts_json,
+                    artifact_map_json,
+                    error,
+                    created_at,
+                    updated_at
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, NULL, ?, ?
+                );
+                """,
+                (
+                    report_id,
+                    resolved_tenant,
+                    raw_report,
+                    target_url,
+                    status,
+                    current_stage,
+                    triage.severity if triage is not None else None,
+                    attempt_count,
+                    max_attempts,
+                    input_tokens,
+                    output_tokens,
+                    total_tokens,
+                    llm_calls_count,
+                    test_exit_code,
+                    triage.model_dump_json() if triage is not None else None,
+                    _dumps_models(attempts),
+                    qa_verdict.model_dump_json() if qa_verdict is not None else None,
+                    _dumps_models(stage_history),
+                    _dumps_models(artifacts),
+                    json.dumps(dict(artifact_map), ensure_ascii=False),
+                    created_at,
+                    updated_at,
+                ),
+            )
+            await conn.commit()
+            return int(cursor.rowcount or 0) > 0
+
     async def reconcile_orphaned_jobs(
         self,
         *,

@@ -10,12 +10,22 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 import pytest
 
 _PLAYWRIGHT_SYNC_FIXTURES: frozenset[str] = frozenset({"playwright", "browser", "context", "page"})
+
+
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args: dict[str, Any]) -> dict[str, Any]:
+    """Ensure Chromium runs with --disable-dev-shm-usage in containerized CI/local runs."""
+    existing = list(browser_type_launch_args.get("args") or [])
+    if "--disable-dev-shm-usage" not in existing:
+        existing.append("--disable-dev-shm-usage")
+    return {**browser_type_launch_args, "args": existing}
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

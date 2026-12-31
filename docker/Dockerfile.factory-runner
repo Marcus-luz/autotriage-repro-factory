@@ -53,8 +53,11 @@ RUN uv sync --frozen \
     && chown -R factory:factory /app/data /app/e2e/.scratch /app/.pytest_cache \
     && chmod -R a+rX /app/frontend/dist
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" \
+    PORT=8000
+
+EXPOSE 8000
 
 USER factory
 
-CMD ["python", "-m", "orchestrator.cli", "--help"]
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

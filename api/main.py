@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +25,11 @@ from api.artifacts import (
     ArtifactNotFoundError,
     resolve_report_artifact_path,
 )
+from api.cloud_demo import (
+    CloudDemoFactoryRunner,
+    is_public_demo_mode,
+    seed_cloud_demo_reports,
+)
 from api.presets import list_presets
 from api.runner import FactoryRunner, JobCoordinator, LangGraphFactoryRunner, QueuedJob
 from api.schemas import (
@@ -32,6 +37,7 @@ from api.schemas import (
     CreateReportRequest,
     CreateReportResponse,
     EvalsLatestResponse,
+    ExecutionMode,
     GovernancePolicies,
     GovernanceSummaryResponse,
     HealthResponse,
@@ -39,6 +45,14 @@ from api.schemas import (
     ReportDetailResponse,
     ReportListItem,
     WorkspaceSummary,
+)
+from api.security import (
+    SlidingWindowRateLimiter,
+    SSRFBlockedError,
+    extract_client_ip,
+    resolve_cors_origins,
+    resolve_rate_limit_per_minute,
+    validate_target_url_ssrf,
 )
 from api.store import ReportStore
 from orchestrator.mcp_client import REPO_ROOT
@@ -48,14 +62,6 @@ DEFAULT_FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
 DEFAULT_EVALS_LATEST_PATH = REPO_ROOT / "evals" / "results" / "latest.json"
 _RESERVED_API_PREFIXES: frozenset[str] = frozenset(
     {"api", "health", "docs", "redoc", "openapi.json", "assets"}
-)
-DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
-    "http://127.0.0.1:8000",
-    "http://localhost:8000",
-    "http://127.0.0.1:3000",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-    "http://localhost:5173",
 )
 _SAFE_TENANT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _RAW_ARTIFACTS_TRAVERSAL_RE = re.compile(
@@ -75,11 +81,7 @@ def _resolve_default_target_url() -> str:
 
 
 def _resolve_cors_origins() -> list[str]:
-    raw = os.environ.get("FACTORY_CORS_ORIGINS", "").strip()
-    if not raw:
-        return list(DEFAULT_CORS_ORIGINS)
-    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
-    return origins or list(DEFAULT_CORS_ORIGINS)
+    return resolve_cors_origins()
 
 
 def resolve_tenant_id(
@@ -149,18 +151,37 @@ def create_app(
     frontend_dist_dir: Path | None = None,
     evals_latest_path: Path | None = None,
     load_env: bool = False,
+    public_demo_mode: bool | None = None,
+    rate_limit_per_minute: int | None = None,
+    allowed_target_hosts: Iterable[str] | None = None,
 ) -> FastAPI:
     """Create a configured FastAPI application with isolated SQLite store and JobCoordinator."""
     if load_env and "PYTEST_CURRENT_TEST" not in os.environ:
         load_dotenv(override=False)
 
+    demo_mode = is_public_demo_mode(public_demo_mode)
+    execution_mode: ExecutionMode = "cloud_demo" if demo_mode else "live_sandbox"
+
     store = ReportStore(db_path=db_path)
-    resolved_runner = runner or LangGraphFactoryRunner(checkpoint_db=store.db_path)
+    resolved_runner: FactoryRunner
+    if runner is not None:
+        resolved_runner = runner
+    elif demo_mode:
+        resolved_runner = CloudDemoFactoryRunner(
+            reports_dir=reports_dir,
+            scratch_dir=scratch_dir,
+        )
+    else:
+        resolved_runner = LangGraphFactoryRunner(checkpoint_db=store.db_path)
+
     coordinator = JobCoordinator(
         store=store,
         runner=resolved_runner,
         reports_dir=reports_dir,
         scratch_dir=scratch_dir,
+    )
+    rate_limiter = SlidingWindowRateLimiter(
+        max_requests=resolve_rate_limit_per_minute(rate_limit_per_minute),
     )
     resolved_frontend_dir = (frontend_dist_dir or DEFAULT_FRONTEND_DIST_DIR).resolve()
     resolved_evals_path = (evals_latest_path or DEFAULT_EVALS_LATEST_PATH).resolve()
@@ -171,9 +192,18 @@ def create_app(
             load_dotenv(override=False)
         await store.initialize()
         await store.reconcile_orphaned_jobs()
+        if demo_mode:
+            await seed_cloud_demo_reports(
+                store,
+                reports_dir=reports_dir,
+                scratch_dir=scratch_dir,
+                target_url=_resolve_default_target_url(),
+            )
         coordinator.start()
         application.state.store = store
         application.state.coordinator = coordinator
+        application.state.execution_mode = execution_mode
+        application.state.rate_limiter = rate_limiter
         try:
             yield
         finally:
@@ -195,6 +225,7 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Accept", "X-Tenant-ID"],
+        expose_headers=["Retry-After"],
     )
 
     @application.middleware("http")
@@ -213,6 +244,7 @@ def create_app(
     async def get_health() -> HealthResponse:
         return HealthResponse(
             status="ok",
+            execution_mode=execution_mode,
             max_repro_attempts=resolve_max_repro_attempts(),
             target_app_url=_resolve_default_target_url(),
             active_jobs=coordinator.active_jobs,
@@ -263,11 +295,35 @@ def create_app(
         tags=["reports"],
     )
     async def submit_report(
+        request: Request,
         payload: CreateReportRequest,
         tenant_id: str = Depends(resolve_tenant_id),
     ) -> CreateReportResponse:
+        client_ip = extract_client_ip(request)
+        allowed, retry_after = rate_limiter.check_and_record(client_ip)
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Limite de submissões por minuto excedido para este IP. "
+                    "Aguarde alguns segundos antes de tentar novamente."
+                ),
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        raw_target_url = payload.target_url or _resolve_default_target_url()
+        try:
+            target_url = validate_target_url_ssrf(
+                raw_target_url,
+                allowed_hosts=allowed_target_hosts,
+            )
+        except SSRFBlockedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
         report_id = _generate_report_id()
-        target_url = payload.target_url or _resolve_default_target_url()
         max_attempts = resolve_max_repro_attempts()
 
         created = await store.create_report(
@@ -396,7 +452,18 @@ def create_app(
         return FileResponse(favicon_path, media_type="image/svg+xml")
 
     @application.get("/", include_in_schema=False)
-    async def serve_spa_root() -> FileResponse:
+    async def serve_spa_root() -> Any:
+        index_path = resolved_frontend_dir / "index.html"
+        if not index_path.is_file() and demo_mode:
+            return JSONResponse(
+                content={
+                    "service": "AutoTriage & Repro Factory API",
+                    "status": "ok",
+                    "execution_mode": execution_mode,
+                    "health": "/health",
+                    "docs": "/docs",
+                }
+            )
         return _serve_spa_index()
 
     @application.get("/{full_path:path}", include_in_schema=False)

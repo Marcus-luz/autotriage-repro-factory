@@ -1204,12 +1204,24 @@ def test_dashboard_e2e_preset_submission_polling_and_evidence_rendering(
     ).to_be_visible()
     expect(page.get_by_text("API LIVE", exact=False)).to_be_visible()
 
-    # 2. Navigate to Application Plane Overview (/app)
+    # 2. Navigate directly via Hero shortcut to /app/new?preset=bug2 with Preset 2 pre-selected
     page.get_by_role("link", name="Explorar Demo Interativa").click()
+    expect(page).to_have_url(re.compile(r"/app/new\?preset=bug2$"))
+    expect(page.get_by_test_id("execution-mode-banner")).to_contain_text(
+        "Live Sandbox (Chromium + LLM)"
+    )
+    expect(page.locator('[data-testid^="preset-card-"]')).to_have_count(5)
+
+    preset2_btn = page.get_by_test_id("preset-card-bug2-search-percent-500")
+    expect(preset2_btn).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("Relato de Bug")).to_have_value(re.compile(r"%"))
+
+    # Also verify Application Plane Overview (/app) remains accessible via sidebar navigation
+    page.get_by_role("navigation").get_by_role("link", name="Overview").click()
     expect(page).to_have_url(re.compile(r"/app$"))
     expect(page.get_by_role("heading", name="Acme E-commerce")).to_be_visible()
 
-    # 3. Navigate to New Investigation (/app/new) and select Preset 2
+    # 3. Navigate back to New Investigation (/app/new) and select Preset 2
     page.get_by_role("link", name="Nova Investigação").first.click()
     expect(page).to_have_url(re.compile(r"/app/new$"))
     expect(page.locator('[data-testid^="preset-card-"]')).to_have_count(5)

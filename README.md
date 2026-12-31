@@ -215,6 +215,22 @@ docker compose config --quiet                    # Validação da topologia Dock
 
 ---
 
+## Deploy na Nuvem (Vercel + Render Free)
+
+O projeto pode ser publicado gratuitamente em poucos minutos usando o **Cloud Demo Mode** (sem consumo de chaves LLM e sem Chromium no servidor gratuito de 512 MB):
+
+1. **Back-end no Render Free (`render.yaml`):**
+   - Conecte este repositório como *Blueprint* no Render. O arquivo [`render.yaml`](render.yaml) provisiona o serviço `autotriage-api` a partir da imagem leve [`docker/Dockerfile.cloud-demo`](docker/Dockerfile.cloud-demo) (`python:3.12-slim`, usuário não-root, `PORT` dinâmico e healthcheck em `/health`).
+   - Variáveis pré-configuradas: `PUBLIC_DEMO_MODE=true` (popula 4 execuções iniciais nos 3 workspaces e executa novas submissões de forma determinística assíncrona), `RATE_LIMIT_REPORTS_PER_MINUTE=5` e `ALLOWED_TARGET_HOSTS` contra SSRF.
+2. **Front-end na Vercel (`frontend/vercel.json`):**
+   - Importe o repositório na Vercel com **Root Directory** definido como `frontend`. O arquivo [`frontend/vercel.json`](frontend/vercel.json) aplica o rewrite SPA (`/(.*)` para `/index.html`) para rotas profundas como `/app/governance`.
+   - Defina a variável de ambiente `VITE_API_BASE_URL` apontando para a URL pública do Render (exemplo: `https://autotriage-api.onrender.com`), conforme [`frontend/.env.example`](frontend/.env.example).
+3. **Autorização CORS:**
+   - Após obter a URL final da Vercel, atualize `CORS_ORIGINS` no painel do Render com a origem pública do front-end (separada por vírgula se houver múltiplos domínios).
+   - A Landing Page dispara aquecimento silencioso em `/health` ao abrir, e o Application Plane exibe recuperação automática caso o servidor esteja saindo de hibernação (Cold Start).
+
+---
+
 ## Estrutura do Repositório
 
 ```text

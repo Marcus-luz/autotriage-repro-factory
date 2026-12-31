@@ -72,7 +72,7 @@ docker compose down
 | Método | Rota | Descrição |
 | :--- | :--- | :--- |
 | `GET` | `/` e `/app/*` | Serve a SPA React (`frontend/dist/index.html`) e assets estáticos em `/assets/*` |
-| `GET` | `/health` | Saúde da API, `max_repro_attempts`, `target_app_url`, jobs ativos e na fila |
+| `GET` | `/health` | Saúde da API, `execution_mode` (`cloud_demo` ou `live_sandbox`), `max_repro_attempts`, `target_app_url`, jobs ativos e na fila |
 | `GET` | `/api/v1/presets` | Lista os 5 cenários prontos do PDD (`raw_report` + comportamento esperado) |
 | `GET` | `/api/v1/workspaces` | Lista os workspaces multi-tenant com plano, modelo de isolamento e agregados |
 | `GET` | `/api/v1/evals/latest` | Retorna métricas e resultados dos 14 cenários de `evals/results/latest.json` |
@@ -103,7 +103,10 @@ curl -s http://127.0.0.1:8000/api/v1/reports/<REPORT_ID> \
 | Variável | Padrão | Descrição |
 | :--- | :--- | :--- |
 | `FACTORY_DB_PATH` | `./data/factory.db` | Caminho do banco SQLite das tabelas `workspaces` e `api_reports` |
-| `FACTORY_CORS_ORIGINS` | `http://127.0.0.1:8000,http://localhost:8000,...` | Lista de origens permitidas no CORS separadas por vírgula |
+| `CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,...` | Lista de origens permitidas no CORS separadas por vírgula (fallback para `FACTORY_CORS_ORIGINS`) |
+| `ALLOWED_TARGET_HOSTS` | `127.0.0.1,localhost,target-app-frontend,target-app-backend` | Allowlist de hosts permitidos em `target_url` para proteção contra SSRF |
+| `RATE_LIMIT_REPORTS_PER_MINUTE` | `10` | Limite por IP em janela deslizante para `POST /api/v1/reports` (`0` desativa; `5` no `render.yaml`) |
+| `PUBLIC_DEMO_MODE` | `false` | Ativa auto-seed idempotente de 4 execuções nos 3 workspaces e pipeline determinístico sem Chromium/LLM |
 | `TARGET_APP_URL` | `http://127.0.0.1:3000` | URL padrão da `target-app` quando `target_url` é omitido no `POST` |
 | `MAX_REPRO_ATTEMPTS` | `4` | Hard Limit determinístico de tentativas de reprodução |
 | `LANGGRAPH_STRICT_MSGPACK` | `true` | Restringe desserialização do checkpointer aos 5 contratos Pydantic |
