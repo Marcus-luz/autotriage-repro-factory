@@ -1,6 +1,17 @@
 export const DEFAULT_TENANT_ID = "default";
 export const TENANT_STORAGE_KEY = "autotriage-tenant-id";
 
+const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
+export const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, "");
+
+export function resolveApiUrl(pathOrUrl: string): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl;
+  }
+  const normalizedPath = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
+
 export function getStoredTenantId(): string {
   if (typeof window === "undefined") {
     return DEFAULT_TENANT_ID;
@@ -26,8 +37,11 @@ export class ApiError extends Error {
   }
 }
 
+export type ExecutionMode = "cloud_demo" | "live_sandbox";
+
 export interface HealthResponse {
   status: "ok";
+  execution_mode?: ExecutionMode;
   max_repro_attempts: number;
   target_app_url: string;
   active_jobs: number;
@@ -362,12 +376,13 @@ async function fetchJson<T>(
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
-  const response = await fetch(url, {
+  const resolvedUrl = resolveApiUrl(url);
+  const response = await fetch(resolvedUrl, {
     ...rest,
     headers,
   });
   if (!response.ok) {
-    return throwApiError(response, url);
+    return throwApiError(response, resolvedUrl);
   }
   return (await response.json()) as T;
 }
@@ -393,6 +408,18 @@ export function fetchWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return fetchJson<HealthResponse>("/health", { signal });
+}
+
+export async function warmupBackend(signal?: AbortSignal): Promise<void> {
+  try {
+    await fetch(resolveApiUrl("/health"), {
+      method: "GET",
+      signal,
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    // Silent background wakeup for cloud free-tier instances (e.g. Render cold start).
+  }
 }
 
 export function fetchPresets(tenantId?: string, signal?: AbortSignal): Promise<PresetScenario[]> {
@@ -443,12 +470,13 @@ export async function fetchArtifactBlob(
   tenantId: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  const response = await fetch(url, {
+  const resolvedUrl = resolveApiUrl(url);
+  const response = await fetch(resolvedUrl, {
     signal,
     headers: buildHeaders(tenantId),
   });
   if (!response.ok) {
-    return throwApiError(response, url);
+    return throwApiError(response, resolvedUrl);
   }
   return response.blob();
 }
@@ -458,12 +486,13 @@ export async function fetchArtifactText(
   tenantId: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const response = await fetch(url, {
+  const resolvedUrl = resolveApiUrl(url);
+  const response = await fetch(resolvedUrl, {
     signal,
     headers: buildHeaders(tenantId),
   });
   if (!response.ok) {
-    return throwApiError(response, url);
+    return throwApiError(response, resolvedUrl);
   }
   return response.text();
 }

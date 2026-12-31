@@ -7,8 +7,8 @@ import {
   Play,
   Sparkles,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { useTenant } from "@/components/tenant-provider";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +23,17 @@ import {
 import { normalizeUiCopy } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+function matchPresetByQuery(presets: PresetScenario[], rawQuery: string): PresetScenario | null {
+  const normalized = rawQuery.trim().toLowerCase();
+  if (!normalized) return null;
+  const exact = presets.find((item) => item.id.toLowerCase() === normalized);
+  if (exact) return exact;
+  return presets.find((item) => item.id.toLowerCase().startsWith(`${normalized}-`)) ?? null;
+}
+
 export function NewInvestigationPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { tenantId, activeWorkspace, refreshWorkspaces } = useTenant();
 
   const [presets, setPresets] = useState<PresetScenario[]>([]);
@@ -37,6 +46,8 @@ export function NewInvestigationPage() {
   const [loadingPresets, setLoadingPresets] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const appliedPresetQueryRef = useRef<string | null>(null);
+  const presetQuery = searchParams.get("preset")?.trim().toLowerCase() ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,6 +74,17 @@ export function NewInvestigationPage() {
 
     return () => controller.abort();
   }, [tenantId]);
+
+  useEffect(() => {
+    if (!presetQuery || presets.length === 0) return;
+    if (appliedPresetQueryRef.current === presetQuery) return;
+    const matched = matchPresetByQuery(presets, presetQuery);
+    if (!matched) return;
+    appliedPresetQueryRef.current = presetQuery;
+    setSelectedPresetId(matched.id);
+    setRawReport(matched.raw_report);
+    setSubmitError(null);
+  }, [presetQuery, presets]);
 
   const selectedPreset = presets.find((item) => item.id === selectedPresetId) ?? null;
 

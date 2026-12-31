@@ -4,11 +4,15 @@ import {
   Building2,
   Check,
   ChevronsUpDown,
+  Cloud,
   LayoutDashboard,
+  Loader2,
   Menu,
   Moon,
   Plus,
   PlusCircle,
+  RefreshCw,
+  Server,
   ShieldCheck,
   Sun,
   X,
@@ -18,9 +22,15 @@ import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-route
 import { AutoTriageLogo } from "@/components/brand/AutoTriageLogo";
 import { sanitizeTenantSlug, useTenant } from "@/components/tenant-provider";
 import { useTheme } from "@/components/theme-provider";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { fetchHealth, type HealthResponse, type WorkspacePlan } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const COLD_START_SLOW_THRESHOLD_MS = 2500;
+const INITIAL_HEALTH_TIMEOUT_MS = 8000;
+const COLD_START_RETRY_DELAY_MS = 3000;
+const STEADY_HEALTH_POLL_MS = 15000;
 
 function darkPlanPillClass(plan: WorkspacePlan): string {
   if (plan === "Enterprise") {
@@ -34,7 +44,7 @@ function darkPlanPillClass(plan: WorkspacePlan): string {
 
 export function AppShell() {
   const { theme, toggleTheme } = useTheme();
-  const { tenantId, setTenantId, workspaces, activeWorkspace } = useTenant();
+  const { tenantId, setTenantId, workspaces, activeWorkspace, refreshWorkspaces } = useTenant();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
@@ -42,8 +52,14 @@ export function AppShell() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthOnline, setHealthOnline] = useState<boolean | null>(null);
+  const [coldStartActive, setColdStartActive] = useState(false);
+  const [coldStartAttempt, setColdStartAttempt] = useState(0);
+  const [connectionReadyKey, setConnectionReadyKey] = useState(0);
 
   const switcherRef = useRef<HTMLDivElement | null>(null);
+  const hasConnectedOnceRef = useRef(false);
+  const coldStartActiveRef = useRef(false);
+  const triggerHealthRetryRef = useRef<(() => void) | null>(null);
 
   // Sync optional ?tenant=<slug> query parameter from Landing Page links into TenantProvider.
   useEffect(() => {
@@ -88,43 +104,112 @@ export function AppShell() {
     };
   }, [switcherOpen]);
 
-  // Poll /health every 15s for sidebar live operational telemetry.
+  // Poll /health with initial cold-start detection, auto-retry, and steady 15s telemetry.
   useEffect(() => {
     let active = true;
-    let timerId: number | undefined;
+    let pollTimerId: number | undefined;
+    let slowTimerId: number | undefined;
+    let timeoutTimerId: number | undefined;
     let currentController: AbortController | null = null;
 
+    function clearTimers() {
+      if (pollTimerId !== undefined) {
+        window.clearTimeout(pollTimerId);
+        pollTimerId = undefined;
+      }
+      if (slowTimerId !== undefined) {
+        window.clearTimeout(slowTimerId);
+        slowTimerId = undefined;
+      }
+      if (timeoutTimerId !== undefined) {
+        window.clearTimeout(timeoutTimerId);
+        timeoutTimerId = undefined;
+      }
+    }
+
     async function loadHealth() {
+      clearTimers();
       currentController?.abort();
       const controller = new AbortController();
       currentController = controller;
+
+      const isInitialAttempt = !hasConnectedOnceRef.current;
+      let timedOut = false;
+
+      if (isInitialAttempt) {
+        slowTimerId = window.setTimeout(() => {
+          if (!active || hasConnectedOnceRef.current) return;
+          coldStartActiveRef.current = true;
+          setColdStartActive(true);
+        }, COLD_START_SLOW_THRESHOLD_MS);
+
+        timeoutTimerId = window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, INITIAL_HEALTH_TIMEOUT_MS);
+      }
+
       try {
         const data = await fetchHealth(controller.signal);
         if (!active || controller.signal.aborted) return;
+
+        const recoveredFromColdStart = !hasConnectedOnceRef.current && coldStartActiveRef.current;
+        hasConnectedOnceRef.current = true;
+        coldStartActiveRef.current = false;
+
         setHealth(data);
         setHealthOnline(true);
+        setColdStartActive(false);
+
+        if (recoveredFromColdStart) {
+          void refreshWorkspaces();
+          setConnectionReadyKey((prev) => prev + 1);
+        }
+
+        pollTimerId = window.setTimeout(() => {
+          void loadHealth();
+        }, STEADY_HEALTH_POLL_MS);
       } catch {
-        if (!active || controller.signal.aborted) return;
+        if (!active) return;
+        if (controller.signal.aborted && !timedOut) return;
+
         setHealthOnline(false);
-      } finally {
-        if (active) {
-          timerId = window.setTimeout(() => {
+        if (!hasConnectedOnceRef.current) {
+          coldStartActiveRef.current = true;
+          setColdStartActive(true);
+          setColdStartAttempt((prev) => prev + 1);
+          pollTimerId = window.setTimeout(() => {
             void loadHealth();
-          }, 15000);
+          }, COLD_START_RETRY_DELAY_MS);
+        } else {
+          pollTimerId = window.setTimeout(() => {
+            void loadHealth();
+          }, STEADY_HEALTH_POLL_MS);
+        }
+      } finally {
+        if (slowTimerId !== undefined) {
+          window.clearTimeout(slowTimerId);
+          slowTimerId = undefined;
+        }
+        if (timeoutTimerId !== undefined) {
+          window.clearTimeout(timeoutTimerId);
+          timeoutTimerId = undefined;
         }
       }
     }
 
+    triggerHealthRetryRef.current = () => {
+      void loadHealth();
+    };
     void loadHealth();
 
     return () => {
       active = false;
+      triggerHealthRetryRef.current = null;
       currentController?.abort();
-      if (timerId !== undefined) {
-        window.clearTimeout(timerId);
-      }
+      clearTimers();
     };
-  }, []);
+  }, [refreshWorkspaces]);
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
@@ -419,8 +504,73 @@ export function AppShell() {
 
       {/* Main Application Plane Content (#F8FAFC Light / #111113 Dark) */}
       <div className="flex min-h-screen flex-col lg:pl-64">
+        {health && (
+          <div
+            data-testid="execution-mode-banner"
+            data-execution-mode={health.execution_mode ?? "live_sandbox"}
+            className="border-b border-hairline bg-surface/85 px-4 py-2 text-xs backdrop-blur-xs sm:px-6 lg:px-8"
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {health.execution_mode === "cloud_demo" ? (
+                  <>
+                    <Cloud className="h-3.5 w-3.5 shrink-0 text-[#0D9488] dark:text-[#2DD4BF]" />
+                    <span className="font-medium text-ink">
+                      Cloud Demo Sandbox (Execução Determinística)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Server className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span className="font-medium text-ink">Live Sandbox (Chromium + LLM)</span>
+                  </>
+                )}
+              </div>
+              <span className="hidden font-mono text-[11px] text-ink-muted sm:inline">
+                {health.execution_mode === "cloud_demo"
+                  ? "Execução instantânea sem chaves LLM · Banco efêmero de demonstração"
+                  : "Playwright MCP + Free Tier (Groq / Gemini Flash)"}
+              </span>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1">
-          <Outlet />
+          {coldStartActive && health === null ? (
+            <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
+              <Card data-testid="cold-start-banner">
+                <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-[#0D9488]/30 bg-[#0D9488]/10 text-[#0D9488] dark:text-[#2DD4BF]">
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                  </span>
+                  <h1 className="mt-4 text-base font-semibold text-ink sm:text-lg">
+                    Iniciando ambiente sandbox na nuvem, aguarde alguns segundos...
+                  </h1>
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-ink-secondary sm:text-sm">
+                    O backend gratuito hiberna após inatividade e costuma despertar em 20 a 40
+                    segundos. A reconexão automática está em andamento.
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                    {coldStartAttempt > 0 && (
+                      <span className="rounded-md border border-hairline bg-surface-muted px-2.5 py-1 font-mono text-[11px] text-ink-secondary tabular-nums">
+                        Tentativa de reconexão #{coldStartAttempt}
+                      </span>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => triggerHealthRetryRef.current?.()}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Tentar agora
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <Outlet key={connectionReadyKey} />
+          )}
         </main>
       </div>
     </div>
