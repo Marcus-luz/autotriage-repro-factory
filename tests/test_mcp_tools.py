@@ -102,6 +102,16 @@ def test_search_existing_issues_detects_duplicates_and_avoids_false_positives() 
     assert unrelated["potential_duplicate"] is False
     assert unrelated["matches"] == []
 
+    # Regression (AGENTS.md Rule 5): unrelated bug on /products mentioning
+    # catalogo/produtos/vitrine must not falsely match ISSUE-002 (sort order F5 bug)
+    unrelated_products_bug = asyncio.run(
+        _search(
+            "Ao abrir o catálogo de produtos (/products), digitar '%' na busca "
+            "a vitrine quebra com erro HTTP 500."
+        )
+    )
+    assert unrelated_products_bug["potential_duplicate"] is False
+
 
 def test_write_scratch_test_writes_inside_sandbox_and_blocks_traversal(
     tmp_path: Path,

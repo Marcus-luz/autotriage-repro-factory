@@ -248,10 +248,21 @@ def _tokens_match(query_token: str, candidate_tokens: set[str]) -> bool:
     return False
 
 
+def _canonical_concept(token: str) -> str:
+    """Collapse route aliases and synonym groups into one canonical concept key."""
+    bare = token.lstrip("/") if token.startswith("/") else token
+    for idx, group in enumerate(SYNONYM_GROUPS):
+        if bare in group or token in group:
+            return f"syn:{idx}"
+    return bare
+
+
 def _is_high_signal_token(token: str) -> bool:
-    has_alpha = any(ch.isalpha() for ch in token)
-    has_digit = any(ch.isdigit() for ch in token)
-    return (has_alpha and has_digit) or token.startswith("/")
+    """Return True for specific alphanumeric identifiers (e.g. DESC10), not generic routes."""
+    bare = token.lstrip("/") if token.startswith("/") else token
+    has_alpha = any(ch.isalpha() for ch in bare)
+    has_digit = any(ch.isdigit() for ch in bare)
+    return has_alpha and has_digit
 
 
 def _score_issue(query: str, query_tokens: list[str], issue: dict[str, Any]) -> IssueMatch | None:
@@ -286,21 +297,26 @@ def _score_issue(query: str, query_tokens: list[str], issue: dict[str, Any]) -> 
     meta_tokens = set(_tokenize(" ".join([component, target_route, *labels])))
     desc_tokens = set(_tokenize(description))
 
+    concept_groups: dict[str, list[str]] = {}
+    for token in query_tokens:
+        concept = _canonical_concept(token)
+        concept_groups.setdefault(concept, []).append(token)
+
     matched_terms: list[str] = []
     matched_fields: set[str] = set()
     token_score_sum = 0.0
     title_hits = 0
     high_signal_hits = 0
 
-    for token in query_tokens:
-        in_title = _tokens_match(token, title_tokens)
-        in_meta = _tokens_match(token, meta_tokens)
-        in_desc = _tokens_match(token, desc_tokens)
+    for tokens_in_concept in concept_groups.values():
+        in_title = any(_tokens_match(tok, title_tokens) for tok in tokens_in_concept)
+        in_meta = any(_tokens_match(tok, meta_tokens) for tok in tokens_in_concept)
+        in_desc = any(_tokens_match(tok, desc_tokens) for tok in tokens_in_concept)
 
         if not (in_title or in_meta or in_desc):
             continue
 
-        matched_terms.append(token)
+        matched_terms.append(tokens_in_concept[0])
         fields_hit = 0
         best_weight = 0.0
         if in_title:
@@ -319,14 +335,14 @@ def _score_issue(query: str, query_tokens: list[str], issue: dict[str, Any]) -> 
 
         if fields_hit >= 2:
             best_weight = min(1.0, best_weight + 0.1)
-        if _is_high_signal_token(token):
+        if any(_is_high_signal_token(tok) for tok in tokens_in_concept):
             high_signal_hits += 1
         token_score_sum += best_weight
 
     if not matched_terms:
         return None
 
-    base_score = token_score_sum / len(query_tokens)
+    base_score = token_score_sum / len(concept_groups)
     boost = 0.0
     if high_signal_hits > 0:
         boost += 0.15

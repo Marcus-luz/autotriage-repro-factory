@@ -46,6 +46,12 @@ data/*.sqlite*
 data/reports/*
 !data/reports/.gitkeep
 
+# Temporários de benchmark (preservando evals/results/latest.json e latest.md)
+evals/results/*.tmp
+evals/results/.*.tmp
+evals/results/tmp_*
+evals/results/*.bak
+
 # Sistema operacional e IDEs
 .DS_Store
 Thumbs.db
